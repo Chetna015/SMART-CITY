@@ -10,7 +10,14 @@ import Contact from "./user/pages/Contact";
 import FAQ from "./user/pages/FAQ";
 import About from "./user/pages/About";
 import Services from "./user/pages/Services";
+import DepartmentsDirectory from "./user/pages/DepartmentsDirectory";
+import DepartmentLanding from "./user/pages/DepartmentLanding";
 import SuperAdminLogin from "./admin/superadmin/pages/SuperAdminLogin";
+import {
+  RequireSuperAdmin,
+  RequireDeptAdmin,
+  RequireDepartmentPortal
+} from "./components/RoleRouteGuard";
 import SuperAdminDashboard from "./admin/superadmin/pages/SuperAdminDashboard";
 import SuperAdminIssueManagement from "./admin/superadmin/pages/SuperAdminIssueManagement";
 import SuperAdminDepartments from "./admin/superadmin/pages/SuperAdminDepartments";
@@ -33,6 +40,30 @@ export default function App() {
         {/* USER ROUTES */}
         <Route path="/" element={<Home />} />
         <Route path="/services" element={<Services />} />
+        <Route
+          path="/departments"
+          element={
+            <RequireSuperAdmin>
+              <DepartmentsDirectory />
+            </RequireSuperAdmin>
+          }
+        />
+        <Route
+          path="/department/:slug"
+          element={
+            <RequireDepartmentPortal>
+              <DepartmentLanding />
+            </RequireDepartmentPortal>
+          }
+        />
+        <Route
+          path="/departments/:slug"
+          element={
+            <RequireDepartmentPortal>
+              <DepartmentLanding />
+            </RequireDepartmentPortal>
+          }
+        />
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<LoginCitizen />} />
         <Route path="/signup" element={<SignupCitizen />} />
@@ -44,33 +75,82 @@ export default function App() {
         <Route path="/report" element={<ReportIssue />} />
         <Route path="/dashboard" element={<UserDashboard />} />
 
-        {/* ADMIN ROUTES — later */}
+        {/* SUPER ADMIN ROUTES */}
         <Route path="/superadmin/login" element={<SuperAdminLogin />} />
-        <Route path="/superadmin/dashboard" element={<SuperAdminDashboard />} />
+        <Route
+          path="/superadmin/dashboard"
+          element={
+            <RequireSuperAdmin>
+              <SuperAdminDashboard />
+            </RequireSuperAdmin>
+          }
+        />
         <Route
           path="/superadmin/issues"
-          element={<SuperAdminIssueManagement />}
+          element={
+            <RequireSuperAdmin>
+              <SuperAdminIssueManagement />
+            </RequireSuperAdmin>
+          }
         />
         <Route
           path="/superadmin/departments"
-          element={<SuperAdminDepartments />}
+          element={
+            <RequireSuperAdmin>
+              <SuperAdminDepartments />
+            </RequireSuperAdmin>
+          }
         />
         <Route
           path="/superadmin/create-admin"
-          element={<SuperAdminCreateAdmin />}
+          element={
+            <RequireSuperAdmin>
+              <SuperAdminCreateAdmin />
+            </RequireSuperAdmin>
+          }
         />
 
         {/* DEPARTMENT ADMIN ROUTES */}
-        <Route path="/dept/dashboard" element={<DeptDashboard />} />
         <Route path="/dept/login" element={<DeptLogin />} />
-        <Route path="/dept/issues" element={<DeptIssueManagement />} />
-        <Route path="/dept/departments" element={<DeptDepartments />} />
-        <Route path="/dept/reports" element={<DeptReports />} />
-        <Route path="/dept/settings" element={<DeptSettings />} />
-
         <Route
-          path="/superadmin/create-admin"
-          element={<SuperAdminCreateAdmin />}
+          path="/dept/dashboard"
+          element={
+            <RequireDeptAdmin>
+              <DeptDashboard />
+            </RequireDeptAdmin>
+          }
+        />
+        <Route
+          path="/dept/issues"
+          element={
+            <RequireDeptAdmin>
+              <DeptIssueManagement />
+            </RequireDeptAdmin>
+          }
+        />
+        <Route
+          path="/dept/departments"
+          element={
+            <RequireDeptAdmin>
+              <DeptDepartments />
+            </RequireDeptAdmin>
+          }
+        />
+        <Route
+          path="/dept/reports"
+          element={
+            <RequireDeptAdmin>
+              <DeptReports />
+            </RequireDeptAdmin>
+          }
+        />
+        <Route
+          path="/dept/settings"
+          element={
+            <RequireDeptAdmin>
+              <DeptSettings />
+            </RequireDeptAdmin>
+          }
         />
       </Routes>
     </Router>

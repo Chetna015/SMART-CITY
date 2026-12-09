@@ -51,6 +51,7 @@ export function initDatabase() {
       landmark TEXT,
       location_address TEXT,
       image_url TEXT,
+      image_urls TEXT,
       audio_url TEXT,
       ai_confidence REAL DEFAULT 0.92,
       ai_tags TEXT,
@@ -62,6 +63,14 @@ export function initDatabase() {
       assigned_staff TEXT,
       rejection_reason TEXT,
       resolution_remarks TEXT,
+      resolution_image_url TEXT,
+      resolution_lat REAL,
+      resolution_lng REAL,
+      resolution_ai_verification TEXT,
+      cluster_id TEXT,
+      cluster_count INTEGER DEFAULT 1,
+      is_cluster_lead INTEGER DEFAULT 0,
+      priority_escalated INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now', 'localtime')),
       updated_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
@@ -87,6 +96,24 @@ export function initDatabase() {
       created_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
   `);
+
+  const issueCols = db.prepare('PRAGMA table_info(issues)').all();
+  const missingIssueCols = [
+    ['image_urls', 'TEXT'],
+    ['resolution_image_url', 'TEXT'],
+    ['resolution_lat', 'REAL'],
+    ['resolution_lng', 'REAL'],
+    ['resolution_ai_verification', 'TEXT'],
+    ['cluster_id', 'TEXT'],
+    ['cluster_count', 'INTEGER DEFAULT 1'],
+    ['is_cluster_lead', 'INTEGER DEFAULT 0'],
+    ['priority_escalated', 'INTEGER DEFAULT 0']
+  ];
+  for (const [colName, colType] of missingIssueCols) {
+    if (!issueCols.some((c) => c.name === colName)) {
+      db.exec(`ALTER TABLE issues ADD COLUMN ${colName} ${colType};`);
+    }
+  }
 
   seedData();
 }
@@ -115,19 +142,29 @@ function seedData() {
     }
   }
 
-  // Seed default admin accounts
-  const userCount = db.prepare('SELECT count(*) as count FROM users').get().count;
-  if (userCount === 0) {
-    const insertUser = db.prepare(`
-      INSERT INTO users (name, email, phone, role, department_id, password)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
-
-    insertUser.run('Super Administrator', 'admin@eco.com', '+91 99999 00001', 'superadmin', null, '123456');
-    insertUser.run('Sanitation Dept Admin', 'dept@eco.com', '+91 91234 56789', 'dept_admin', 1, '123456');
-    insertUser.run('PWD Admin', 'pwd@dept.com', '+91 98765 43210', 'dept_admin', 2, '123456');
-    insertUser.run('Lighting Admin', 'lighting@dept.com', '+91 98221 12345', 'dept_admin', 3, '123456');
-    insertUser.run('Citizen Yash', 'yashcube07@gmail.com', '9125900756', 'citizen', null, '123456');
+  // Seed default admin accounts for all 7 departments (idempotent)
+  const insertUser = db.prepare(`
+    INSERT INTO users (name, email, phone, role, department_id, password)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `);
+  const defaultAccounts = [
+    ['Super Administrator', 'admin@eco.com', '+91 99999 00001', 'superadmin', null, '123456'],
+    ['Sanitation Dept Admin', 'dept@eco.com', '+91 91234 56789', 'dept_admin', 1, '123456'],
+    ['PWD Admin', 'pwd@dept.com', '+91 98765 43210', 'dept_admin', 2, '123456'],
+    ['Lighting Admin', 'lighting@dept.com', '+91 98221 12345', 'dept_admin', 3, '123456'],
+    ['Jal Sansthan Admin', 'water@dept.com', '+91 99112 33445', 'dept_admin', 4, '123456'],
+    ['Sewage Dept Admin', 'sewage@eco.gov.in', '+91 94150 99887', 'dept_admin', 5, '123456'],
+    ['Traffic Dept Admin', 'traffic@dept.com', '+91 93350 44556', 'dept_admin', 6, '123456'],
+    ['Horticulture Dept Admin', 'parks@dept.com', '+91 97210 77665', 'dept_admin', 7, '123456'],
+    ['Citizen Yash', 'yashcube07@gmail.com', '9125900756', 'citizen', null, '123456']
+  ];
+  for (const acc of defaultAccounts) {
+    const exists = db
+      .prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND role = ?')
+      .get(acc[1], acc[3]);
+    if (!exists) {
+      insertUser.run(...acc);
+    }
   }
 
   // Seed realistic sample issues around Varanasi for immediate interactive map and analytics visualization

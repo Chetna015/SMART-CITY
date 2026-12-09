@@ -1,9 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Plus, CheckCircle, Clock, AlertTriangle, MapPin, ChevronRight, User, Phone, Shield } from "lucide-react";
+import { Plus, MapPin, ChevronRight, User, Pencil, Trash2 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
-import { getIssues, getNotifications } from "../../services/api";
+import CitizenEditComplaintModal from "../../components/CitizenEditComplaintModal";
+import {
+  getIssues,
+  getNotifications,
+  lookupCitizen,
+  canCitizenManageIssue,
+  deleteCitizenIssue
+} from "../../services/api";
 
 export default function UserDashboard() {
   const navigate = useNavigate();
@@ -12,6 +19,35 @@ export default function UserDashboard() {
   const [userIssues, setUserIssues] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [editingIssue, setEditingIssue] = useState(null);
+  const [actionMessage, setActionMessage] = useState("");
+
+  const loadData = useCallback(async (phone) => {
+    try {
+      const [issuesRes, notifsRes, citizenRes] = await Promise.all([
+        getIssues(phone ? { phone } : {}),
+        getNotifications({ phone }),
+        phone ? lookupCitizen(phone).catch(() => null) : Promise.resolve(null)
+      ]);
+
+      if (citizenRes?.success && citizenRes.citizen?.name) {
+        setUserName(citizenRes.citizen.name);
+        localStorage.setItem("citizenName", citizenRes.citizen.name);
+      }
+
+      if (issuesRes.success && issuesRes.issues) {
+        setUserIssues(issuesRes.issues);
+      }
+
+      if (notifsRes.success && notifsRes.notifications) {
+        setNotifications(notifsRes.notifications);
+      }
+    } catch (err) {
+      console.error("Dashboard load error:", err);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     const saved = localStorage.getItem("citizenName");
@@ -22,29 +58,25 @@ export default function UserDashboard() {
     setUserName(saved);
     const phone = localStorage.getItem("citizenPhone") || "";
     setUserPhone(phone);
+    loadData(phone);
+  }, [navigate, loadData]);
 
-    async function loadData() {
-      try {
-        const [issuesRes, notifsRes] = await Promise.all([
-          getIssues(),
-          getNotifications({ phone })
-        ]);
-
-        if (issuesRes.success && issuesRes.issues) {
-          setUserIssues(issuesRes.issues);
-        }
-        if (notifsRes.success && notifsRes.notifications) {
-          setNotifications(notifsRes.notifications);
-        }
-      } catch (err) {
-        console.error("Dashboard load error:", err);
-      } finally {
-        setLoading(false);
+  const handleDeleteIssue = async (issue) => {
+    const ok = window.confirm(`Delete your complaint ${issue.tracking_id}? This action cannot be undone.`);
+    if (!ok) return;
+    try {
+      const res = await deleteCitizenIssue(issue.id || issue.tracking_id, userPhone);
+      if (res?.success) {
+        setActionMessage(`Complaint ${issue.tracking_id} deleted.`);
+        loadData(userPhone);
+        setTimeout(() => setActionMessage(""), 4000);
+      } else {
+        alert(res?.message || "Unable to delete complaint.");
       }
+    } catch {
+      alert("Network error deleting complaint.");
     }
-
-    loadData();
-  }, []);
+  };
 
   const totalReports = userIssues.length;
   const pendingReports = userIssues.filter(i => i.status === 'pending').length;
@@ -173,47 +205,89 @@ export default function UserDashboard() {
               </Link>
             </div>
 
+            {actionMessage && (
+              <div className="mb-4 p-3 bg-green-50 border border-green-300 text-green-800 text-xs font-semibold">
+                {actionMessage}
+              </div>
+            )}
+
             {loading ? (
               <p className="text-sm text-gray-500 py-6 text-center">Loading reports...</p>
             ) : userIssues.length === 0 ? (
               <p className="text-sm text-gray-500 py-6 text-center">No community issues logged yet.</p>
             ) : (
               <div className="space-y-4">
-                {userIssues.slice(0, 5).map(issue => (
-                  <div
-                    key={issue.id}
-                    className="p-4 border border-gray-200 hover:border-green-600 transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2 mb-1">
-                        <span className="text-xs font-mono font-bold text-green-700 bg-green-50 px-2 py-0.5">
-                          {issue.tracking_id}
-                        </span>
-                        <span className="text-xs text-gray-400 capitalize">{issue.category}</span>
+                {userIssues.slice(0, 5).map((issue) => {
+                  const canManage = canCitizenManageIssue(issue);
+                  const canEdit = canManage && !["resolved", "rejected"].includes(String(issue.status || "").toLowerCase());
+                  return (
+                    <div
+                      key={issue.id}
+                      className="p-4 border border-gray-200 hover:border-green-600 transition flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3"
+                    >
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-mono font-bold text-green-700 bg-green-50 px-2 py-0.5">
+                            {issue.tracking_id}
+                          </span>
+                          <span className="text-xs text-gray-400 capitalize">{issue.category}</span>
+                        </div>
+                        <h4 className="font-semibold text-gray-900 text-sm">{issue.title}</h4>
+                        <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
+                          <MapPin size={12} /> {issue.area || issue.landmark} • {issue.department_name}
+                        </p>
                       </div>
-                      <h4 className="font-semibold text-gray-900 text-sm">{issue.title}</h4>
-                      <p className="text-xs text-gray-500 mt-1 flex items-center gap-1">
-                        <MapPin size={12} /> {issue.area || issue.landmark} • {issue.department_name}
-                      </p>
-                    </div>
 
-                    <div className="shrink-0">
-                      <span className={`text-xs px-2.5 py-1 font-semibold uppercase ${
-                        issue.status === 'resolved' ? 'bg-green-100 text-green-800' :
-                        issue.status === 'in-progress' ? 'bg-blue-100 text-blue-800' :
-                        issue.status === 'accepted' ? 'bg-indigo-100 text-indigo-800' :
-                        'bg-amber-100 text-amber-800'
-                      }`}>
-                        {issue.status}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <span className={`text-xs px-2.5 py-1 font-semibold uppercase ${
+                          issue.status === 'resolved' ? 'bg-green-100 text-green-800' :
+                          issue.status === 'in-progress' ? 'bg-blue-100 text-blue-800' :
+                          issue.status === 'accepted' ? 'bg-indigo-100 text-indigo-800' :
+                          'bg-amber-100 text-amber-800'
+                        }`}>
+                          {issue.status}
+                        </span>
+
+                        {canEdit && (
+                          <button
+                            type="button"
+                            onClick={() => setEditingIssue(issue)}
+                            className="px-2.5 py-1 text-xs font-semibold border border-gray-300 bg-white hover:border-green-600 text-gray-700 hover:text-green-800 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil size={12} /> Edit
+                          </button>
+                        )}
+                        {canManage && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteIssue(issue)}
+                            className="px-2.5 py-1 text-xs font-semibold border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Trash2 size={12} /> Delete
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
         </div>
       </main>
+
+      {editingIssue && (
+        <CitizenEditComplaintModal
+          issue={editingIssue}
+          onClose={() => setEditingIssue(null)}
+          onSaved={(updated) => {
+            setEditingIssue(null);
+            setActionMessage(`Complaint ${updated.tracking_id} updated.`);
+            loadData(userPhone);
+            setTimeout(() => setActionMessage(""), 4000);
+          }}
+        />
+      )}
 
       <Footer />
     </>

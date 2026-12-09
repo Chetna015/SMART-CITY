@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { User, Shield, Building, Menu, X, Search, LogOut } from "lucide-react";
+import BackButton from "./BackButton";
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -28,20 +29,23 @@ export default function Navbar() {
   return (
     <nav className="w-full bg-white shadow-sm border-b border-gray-200 sticky top-0 z-40">
       <div className="max-w-7xl mx-auto flex justify-between items-center px-4 sm:px-6 py-3.5">
-        {/* LEFT LOGO */}
-        <Link to="/" className="flex items-center gap-2.5">
-          <div className="w-9 h-9 bg-green-700 flex items-center justify-center text-white text-lg font-bold shadow-sm">
-            <span>🌿</span>
-          </div>
-          <div>
-            <h2 className="text-xl font-extrabold text-green-800 tracking-tight leading-none">
-              Eco-Saathi
-            </h2>
-            <span className="text-[10px] text-gray-400 font-medium tracking-widest uppercase">
-              Smart Civic Platform
-            </span>
-          </div>
-        </Link>
+        {/* LEFT LOGO + BACK BUTTON */}
+        <div className="flex items-center gap-3">
+          {location.pathname !== "/" && <BackButton fallbackTo="/" />}
+          <Link to="/" className="flex items-center gap-2.5">
+            <div className="w-9 h-9 bg-green-700 flex items-center justify-center text-white text-lg font-bold shadow-sm">
+              <span>🌿</span>
+            </div>
+            <div>
+              <h2 className="text-xl font-extrabold text-green-800 tracking-tight leading-none">
+                Eco-Saathi
+              </h2>
+              <span className="text-[10px] text-gray-400 font-medium tracking-widest uppercase">
+                Smart Civic Platform
+              </span>
+            </div>
+          </Link>
+        </div>
 
         {/* TOP BAR - ONLY HOME, TRACK ISSUE, CITIZEN PORTAL */}
         <div className="hidden md:flex items-center gap-8 text-sm font-semibold text-gray-600">
@@ -127,25 +131,27 @@ export default function Navbar() {
                   )}
                 </div>
 
-                <div className="p-2">
-                  <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 block mb-1">
-                    Municipal Authority
-                  </span>
-                  <Link
-                    to="/dept/login"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-green-50 hover:text-green-800 transition"
-                  >
-                    <Building size={14} /> Department Admin
-                  </Link>
-                  <Link
-                    to="/superadmin/login"
-                    onClick={() => setOpen(false)}
-                    className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-green-50 hover:text-green-800 transition"
-                  >
-                    <Shield size={14} /> Super Admin Command
-                  </Link>
-                </div>
+                {!citizenName && (
+                  <div className="p-2">
+                    <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 block mb-1">
+                      Municipal Authority
+                    </span>
+                    <Link
+                      to="/dept/login"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-green-50 hover:text-green-800 transition"
+                    >
+                      <Building size={14} /> Department Admin
+                    </Link>
+                    <Link
+                      to="/superadmin/login"
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-gray-700 hover:bg-green-50 hover:text-green-800 transition"
+                    >
+                      <Shield size={14} /> Super Admin Command
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -196,28 +202,30 @@ export default function Navbar() {
                 Sign Out ({citizenName})
               </button>
             ) : (
-              <Link
-                to="/login"
-                onClick={() => setMobileMenu(false)}
-                className="sa-btn text-xs py-2 justify-center"
-              >
-                Citizen Login
-              </Link>
+              <>
+                <Link
+                  to="/login"
+                  onClick={() => setMobileMenu(false)}
+                  className="sa-btn text-xs py-2 justify-center"
+                >
+                  Citizen Login
+                </Link>
+                <Link
+                  to="/dept/login"
+                  onClick={() => setMobileMenu(false)}
+                  className="sa-btn secondary text-xs py-2 justify-center"
+                >
+                  Department Admin
+                </Link>
+                <Link
+                  to="/superadmin/login"
+                  onClick={() => setMobileMenu(false)}
+                  className="sa-btn secondary text-xs py-2 justify-center"
+                >
+                  Super Admin
+                </Link>
+              </>
             )}
-            <Link
-              to="/dept/login"
-              onClick={() => setMobileMenu(false)}
-              className="sa-btn secondary text-xs py-2 justify-center"
-            >
-              Department Admin
-            </Link>
-            <Link
-              to="/superadmin/login"
-              onClick={() => setMobileMenu(false)}
-              className="sa-btn secondary text-xs py-2 justify-center"
-            >
-              Super Admin
-            </Link>
           </div>
         </div>
       )}

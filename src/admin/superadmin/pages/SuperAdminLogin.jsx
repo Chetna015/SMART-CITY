@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Shield, Lock, Mail, ArrowRight } from "lucide-react";
+import BackButton from "../../../components/BackButton";
 import { loginUser } from "../../../services/api";
 
 export default function SuperAdminLogin() {
@@ -16,21 +17,18 @@ export default function SuperAdminLogin() {
 
     try {
       const res = await loginUser({ email: form.email, password: form.password, role: "superadmin" });
-      if (res.success) {
+      if (res.success && res.user) {
+        localStorage.removeItem("deptAuth");
+        localStorage.removeItem("deptUser");
         localStorage.setItem("superAdminAuth", "true");
         localStorage.setItem("userRole", "superadmin");
+        localStorage.setItem("superAdminUser", JSON.stringify(res.user));
         navigate("/superadmin/dashboard");
       } else {
         setError(res.message || "Invalid credentials. Please try again.");
       }
-    } catch (err) {
-      // Fallback demo credentials
-      if (form.email === "admin@eco.com" && form.password === "123456") {
-        localStorage.setItem("superAdminAuth", "true");
-        navigate("/superadmin/dashboard");
-      } else {
-        setError("Network error or invalid credentials.");
-      }
+    } catch {
+      setError("Network error: Unable to reach authentication server.");
     } finally {
       setLoading(false);
     }
@@ -39,6 +37,9 @@ export default function SuperAdminLogin() {
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
       <div className="bg-white p-8 sa-card border border-gray-200 shadow-xl w-full max-w-md">
+        <div className="mb-4">
+          <BackButton fallbackTo="/" />
+        </div>
         <div className="text-center mb-6">
           <div className="w-12 h-12 bg-green-700 text-white rounded-full flex items-center justify-center mx-auto mb-3 shadow">
             <Shield size={24} />

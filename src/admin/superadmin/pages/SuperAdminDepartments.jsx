@@ -1,7 +1,8 @@
 import { useState, useEffect } from "react";
-import { Building2, Plus, Phone, Mail, MapPin, CheckCircle, Clock } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Plus, MapPin, ArrowRight } from "lucide-react";
 import SuperAdminLayout from "../components/SuperAdminLayout";
-import { getDepartments, createDepartment } from "../../../services/api";
+import { getDepartments, createDepartment, getDepartmentPath } from "../../../services/api";
 
 export default function SuperAdminDepartments() {
   const [departments, setDepartments] = useState([]);
@@ -43,7 +44,7 @@ export default function SuperAdminDepartments() {
         setForm({ name: "", category_key: "general", head: "", phone: "", email: "", zone: "", sla_hours: 24 });
         loadData();
       }
-    } catch (err) {
+    } catch {
       alert("Error adding department");
     }
   };
@@ -174,16 +175,24 @@ export default function SuperAdminDepartments() {
                   </div>
                 </div>
 
-                <div className="mt-6 pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
-                  <span className="text-gray-500">Live Workload:</span>
-                  <div className="flex gap-2">
-                    <span className="bg-amber-100 text-amber-800 px-2 py-0.5 font-bold">
-                      {d.pendingIssues || 0} Pending
-                    </span>
-                    <span className="bg-green-100 text-green-800 px-2 py-0.5 font-bold">
-                      {d.resolvedIssues || 0} Resolved
-                    </span>
+                <div className="mt-6 pt-3 border-t border-gray-100 space-y-3 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-gray-500">Live Workload:</span>
+                    <div className="flex gap-2">
+                      <span className="bg-amber-100 text-amber-800 px-2 py-0.5 font-bold">
+                        {d.pendingIssues || 0} Pending
+                      </span>
+                      <span className="bg-green-100 text-green-800 px-2 py-0.5 font-bold">
+                        {d.resolvedIssues || 0} Resolved
+                      </span>
+                    </div>
                   </div>
+                  <Link
+                    to={getDepartmentPath(d)}
+                    className="w-full sa-btn py-2 justify-center text-xs font-semibold"
+                  >
+                    Open Department Page <ArrowRight size={14} />
+                  </Link>
                 </div>
               </div>
             ))

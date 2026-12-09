@@ -1,20 +1,40 @@
 import { NavLink } from "react-router-dom";
-import { Home, ClipboardList, Layers, PieChart, Settings } from "lucide-react";
+import { Home, ClipboardList, Layers, PieChart, Settings, Building2 } from "lucide-react";
+import { getDepartmentPath } from "../../../services/api";
 
 export default function DeptAdminSidebar() {
+  let deptUser = null;
+  try {
+    const raw = localStorage.getItem("deptUser");
+    deptUser = raw ? JSON.parse(raw) : null;
+  } catch {
+    deptUser = null;
+  }
+
+  const deptPagePath = getDepartmentPath({
+    id: deptUser?.department_id,
+    name: deptUser?.department_name,
+    category_key: deptUser?.department_category
+  });
+
   return (
     <div className="w-64 min-h-screen bg-[var(--white)] border-r border-[var(--border)] flex flex-col">
       <div className="p-6 border-b border-[var(--border)]">
         <div className="w-14 h-14 bg-[var(--primary-blue)] mx-auto square-avatar flex items-center justify-center text-white">
           DA
         </div>
-        <p className="text-center mt-3 font-semibold">Department Admin</p>
-        <p className="text-center text-sm text-[var(--soft-text)]">
-          Garbage Dept • +91 ••••• 43210
+        <p className="text-center mt-3 font-semibold">{deptUser?.name || "Department Admin"}</p>
+        <p className="text-center text-xs text-[var(--soft-text)]">
+          {deptUser?.department_name || "Municipal Department"}
         </p>
       </div>
 
       <nav className="flex-1 px-4 py-6 space-y-2">
+        <NavItem
+          to={deptPagePath}
+          icon={<Building2 size={16} />}
+          label="Department Landing"
+        />
         <NavItem
           to="/dept/dashboard"
           icon={<Home size={16} />}
@@ -28,7 +48,7 @@ export default function DeptAdminSidebar() {
         <NavItem
           to="/dept/departments"
           icon={<Layers size={16} />}
-          label="Departments"
+          label="My Department"
         />
         <NavItem
           to="/dept/reports"

@@ -1,7 +1,5 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
 import {
   PieChart,
   Pie,
@@ -19,7 +17,8 @@ import {
   MapPin, ShieldAlert, Sparkles, RefreshCw 
 } from "lucide-react";
 import SuperAdminLayout from "../components/SuperAdminLayout";
-import { getOverviewAnalytics, getIssues, API_BASE_URL } from "../../../services/api";
+import HotspotClusterMap from "../../../components/HotspotClusterMap";
+import { getOverviewAnalytics, getIssues } from "../../../services/api";
 
 const PIE_COLORS = ["#16a34a", "#2563eb", "#f59e0b", "#ef4444", "#8b5cf6", "#06b6d4", "#64748b"];
 
@@ -71,13 +70,6 @@ export default function SuperAdminDashboard() {
     }
   }, [navigate]);
 
-  const getStatusMarkerColor = (status, priority) => {
-    if (status === 'resolved') return "#16a34a"; // Green
-    if (priority === 'High') return "#ef4444"; // Red for High priority
-    if (status === 'in-progress' || status === 'accepted') return "#2563eb"; // Blue
-    return "#f59e0b"; // Amber for pending
-  };
-
   return (
     <SuperAdminLayout>
       <div className="p-6 sm:p-8 space-y-8">
@@ -126,65 +118,17 @@ export default function SuperAdminDashboard() {
               </p>
             </div>
 
-            <div className="flex items-center gap-4 text-xs font-medium text-gray-600">
+            <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-gray-600">
               <span className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-red-500 inline-block"></span> High Urgency / Hazard
+                <span className="w-3 h-3 bg-red-500 inline-block"></span> Distinct Colors = Individual Complaints
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-blue-600 inline-block"></span> In-Progress
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-full bg-green-600 inline-block"></span> Resolved
+                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-700 text-white">N</span> Cluster Count at Same Spot
               </span>
             </div>
           </div>
 
-          <div className="h-[380px] w-full border border-gray-200 overflow-hidden relative">
-            <MapContainer
-              center={[25.3176, 82.9739]}
-              zoom={13}
-              scrollWheelZoom={false}
-              style={{ height: "100%", width: "100%" }}
-            >
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-              />
-
-              {issues.map((issue) => (
-                <CircleMarker
-                  key={issue.id}
-                  center={[issue.lat || 25.3176, issue.lng || 82.9739]}
-                  radius={issue.priority === 'High' ? 12 : 9}
-                  pathOptions={{
-                    color: getStatusMarkerColor(issue.status, issue.priority),
-                    fillColor: getStatusMarkerColor(issue.status, issue.priority),
-                    fillOpacity: 0.8,
-                    weight: 2
-                  }}
-                >
-                  <Popup>
-                    <div className="text-xs max-w-[220px]">
-                      <span className="font-mono font-bold text-green-700 bg-green-50 px-1 py-0.5 border border-green-200 block mb-1">
-                        {issue.tracking_id}
-                      </span>
-                      <strong className="block text-gray-900 font-semibold mb-1 text-sm">{issue.title}</strong>
-                      <p className="text-gray-600 mb-1"><strong>Area:</strong> {issue.area}</p>
-                      <p className="text-gray-600 mb-1"><strong>Dept:</strong> {issue.department_name}</p>
-                      <p className="text-gray-600 mb-2"><strong>Status:</strong> <span className="uppercase font-bold">{issue.status}</span></p>
-                      {issue.image_url && (
-                        <img
-                          src={issue.image_url.startsWith('http') ? issue.image_url : `${API_BASE_URL}${issue.image_url}`}
-                          alt="Proof"
-                          className="w-full h-20 object-cover rounded border border-gray-200"
-                        />
-                      )}
-                    </div>
-                  </Popup>
-                </CircleMarker>
-              ))}
-            </MapContainer>
-          </div>
+          <HotspotClusterMap issues={issues} heightClass="h-[380px]" showDepartment />
         </div>
 
         {/* CHARTS ROW (RECHARTS) */}

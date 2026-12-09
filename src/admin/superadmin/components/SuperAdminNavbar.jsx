@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import BackButton from "../../../components/BackButton";
 
 export default function SuperAdminNavbar() {
   const [open, setOpen] = useState(false);
@@ -18,9 +19,12 @@ export default function SuperAdminNavbar() {
 
   return (
     <div className="bg-[var(--white)] px-8 py-4 flex justify-between items-center border-b">
-      <h2 className="text-xl font-bold text-[var(--primary-blue)]">
-        Eco-Saathi — Super Admin
-      </h2>
+      <div className="flex items-center gap-3">
+        <BackButton fallbackTo="/superadmin/dashboard" />
+        <h2 className="text-xl font-bold text-[var(--primary-blue)]">
+          Eco-Saathi — Super Admin
+        </h2>
+      </div>
 
       <div className="relative">
         <img

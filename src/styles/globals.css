@@ -32,10 +32,15 @@ body{
   box-shadow: none !important;
 }
 
-/* Override common tailwind colors to match design tokens */
-.text-blue-600, .text-blue-700, .bg-blue-600, .bg-blue-700, .text-blue-500, .bg-blue-50 {
-  color: var(--primary-blue) !important;
-  background-color: var(--primary-blue) !important;
+/* Keep text/background utilities distinct so blue badges and KPI numbers stay legible */
+.text-blue-600, .text-blue-700, .text-blue-500 {
+  color: #2563eb;
+}
+.bg-blue-600, .bg-blue-700 {
+  background-color: #2563eb;
+}
+.bg-blue-50 {
+  background-color: #eff6ff;
 }
 
 /* Map gray backgrounds to the uniform background */

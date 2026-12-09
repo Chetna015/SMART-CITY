@@ -1,12 +1,20 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { 
-  Search, Filter, MapPin, Clock, CheckCircle2, AlertCircle, 
-  ChevronRight, ArrowLeft, X, Sparkles, Building2, User 
+  Search, Filter, MapPin, Clock, AlertCircle, 
+  ChevronRight, X, Sparkles, Building2, Pencil, Trash2
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
-import { getIssues, getIssueById, API_BASE_URL } from "../../services/api";
+import CitizenEditComplaintModal from "../../components/CitizenEditComplaintModal";
+import {
+  getIssues,
+  getIssueById,
+  getIssueImageUrls,
+  canCitizenManageIssue,
+  deleteCitizenIssue,
+  API_BASE_URL
+} from "../../services/api";
 
 export default function TrackIssues() {
   const navigate = useNavigate();
@@ -23,19 +31,25 @@ export default function TrackIssues() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
+  const [scopeFilter, setScopeFilter] = useState("all"); // 'all' | 'mine'
 
   // Selected issue detail modal
   const [selectedIssue, setSelectedIssue] = useState(null);
   const [timeline, setTimeline] = useState([]);
-  const [loadingDetail, setLoadingDetail] = useState(false);
+  const [, setLoadingDetail] = useState(false);
+  const [editingIssue, setEditingIssue] = useState(null);
+  const [actionMsg, setActionMsg] = useState("");
 
-  const fetchIssuesList = async () => {
+  const citizenPhone = (localStorage.getItem("citizenPhone") || "").trim();
+
+  const fetchIssuesList = useCallback(async () => {
     setLoading(true);
     try {
       const res = await getIssues({
         status: statusFilter,
         category: categoryFilter,
-        search: search.trim()
+        search: search.trim(),
+        phone: scopeFilter === "mine" ? (citizenPhone || "__none__") : undefined
       });
       if (res.success && res.issues) {
         setIssues(res.issues);
@@ -45,15 +59,37 @@ export default function TrackIssues() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [statusFilter, categoryFilter, scopeFilter, search, citizenPhone]);
 
   useEffect(() => {
     fetchIssuesList();
-  }, [statusFilter, categoryFilter]);
+  }, [fetchIssuesList]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
     fetchIssuesList();
+  };
+
+  const handleDeleteIssue = async (e, issue) => {
+    e?.stopPropagation();
+    const ok = window.confirm(`Delete your complaint ${issue.tracking_id}? This action cannot be undone.`);
+    if (!ok) return;
+    const phone = localStorage.getItem("citizenPhone") || "";
+    try {
+      const res = await deleteCitizenIssue(issue.id || issue.tracking_id, phone);
+      if (res?.success) {
+        if (selectedIssue?.tracking_id === issue.tracking_id) {
+          setSelectedIssue(null);
+        }
+        setActionMsg(`Complaint ${issue.tracking_id} deleted.`);
+        fetchIssuesList();
+        setTimeout(() => setActionMsg(""), 4000);
+      } else {
+        alert(res?.message || "Unable to delete complaint.");
+      }
+    } catch {
+      alert("Network error deleting complaint.");
+    }
   };
 
   const openIssueDetails = async (issue) => {
@@ -99,32 +135,67 @@ export default function TrackIssues() {
           </p>
         </div>
 
+        {actionMsg && (
+          <div className="mb-6 p-3 bg-green-50 border border-green-300 text-green-800 text-xs font-semibold">
+            {actionMsg}
+          </div>
+        )}
+
         {/* SEARCH & FILTERS BAR */}
-        <div className="bg-white border border-gray-200 p-4 mb-8 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
-          <form onSubmit={handleSearchSubmit} className="flex-1 w-full flex items-center gap-2">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-3 text-gray-400" size={18} />
+        <div className="bg-white border border-gray-200 p-4 mb-8 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <form onSubmit={handleSearchSubmit} className="flex-1 w-full flex items-center gap-2 min-w-0">
+            <div className="relative flex-1 min-w-0">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={17} />
               <input
                 type="text"
                 placeholder="Search by Tracking ID (e.g. ECO-2401), area, or keyword..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="sa-input pl-10 w-full"
+                className="sa-input !pl-10 h-[42px] !py-0 text-sm w-full"
               />
             </div>
-            <button type="submit" className="sa-btn px-5 py-2.5">
+            <button type="submit" className="sa-btn h-[42px] px-5 text-sm font-semibold shrink-0">
               Search
             </button>
           </form>
 
-          <div className="flex flex-wrap items-center gap-3 w-full md:w-auto">
-            <div className="flex items-center gap-2 text-sm text-gray-600">
-              <Filter size={16} /> Status:
+          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 w-full lg:w-auto shrink-0">
+            {/* SCOPE TOGGLE: ALL ISSUES vs MY ISSUES */}
+            <div className="inline-flex items-center border border-gray-300 bg-gray-50 p-0.5 h-[42px] shrink-0">
+              <button
+                type="button"
+                onClick={() => setScopeFilter("all")}
+                className={`px-3 h-full text-xs font-semibold cursor-pointer transition whitespace-nowrap ${
+                  scopeFilter === "all"
+                    ? "bg-green-700 text-white"
+                    : "text-gray-700 hover:bg-white"
+                }`}
+              >
+                All Issues
+              </button>
+              <button
+                type="button"
+                onClick={() => setScopeFilter("mine")}
+                className={`px-3 h-full text-xs font-semibold cursor-pointer transition whitespace-nowrap ${
+                  scopeFilter === "mine"
+                    ? "bg-green-700 text-white"
+                    : "text-gray-700 hover:bg-white"
+                }`}
+              >
+                My Issues
+              </button>
             </div>
+
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 shrink-0 pl-1">
+              <Filter size={15} />
+              <span>Filter:</span>
+            </div>
+
             <select
+              aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="sa-input py-2 text-sm max-w-[140px]"
+              className="sa-input !w-auto min-w-[135px] h-[42px] !py-0 px-3 text-xs font-medium shrink-0"
             >
               <option value="all">All Statuses</option>
               <option value="pending">Pending</option>
@@ -135,9 +206,10 @@ export default function TrackIssues() {
             </select>
 
             <select
+              aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="sa-input py-2 text-sm max-w-[140px]"
+              className="sa-input !w-auto min-w-[140px] h-[42px] !py-0 px-3 text-xs font-medium shrink-0"
             >
               <option value="all">All Categories</option>
               <option value="garbage">Garbage</option>
@@ -187,7 +259,7 @@ export default function TrackIssues() {
 
                   {/* Main Details */}
                   <div>
-                    <div className="flex items-center gap-3 mb-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1">
                       <span className="text-xs font-mono font-bold text-green-700 bg-green-50 px-2 py-0.5 border border-green-200">
                         {item.tracking_id}
                       </span>
@@ -197,6 +269,11 @@ export default function TrackIssues() {
                       <span className={`text-[11px] font-bold px-2 py-0.5 ${item.priority === 'High' ? 'bg-red-50 text-red-700' : 'bg-gray-100 text-gray-700'}`}>
                         {item.priority} Urgency
                       </span>
+                      {(item.cluster_count || 1) >= 2 && (
+                        <span className="text-[11px] font-bold px-2 py-0.5 bg-red-100 text-red-800 border border-red-300">
+                          {item.cluster_count}x Clustered Priority
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="font-bold text-gray-900 text-base">
@@ -218,9 +295,30 @@ export default function TrackIssues() {
                 </div>
 
                 {/* Right Side Status & View Action */}
-                <div className="flex items-center justify-between w-full md:w-auto md:justify-end gap-4 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
+                <div className="flex flex-wrap items-center justify-between w-full md:w-auto md:justify-end gap-2.5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-gray-100">
                   {getStatusBadge(item.status)}
-                  <span className="text-xs font-semibold text-green-700 flex items-center gap-1">
+                  {canCitizenManageIssue(item) && !["resolved", "rejected"].includes(String(item.status || "").toLowerCase()) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setEditingIssue(item);
+                      }}
+                      className="px-2.5 py-1 text-xs font-semibold border border-gray-300 bg-white hover:border-green-600 text-gray-700 hover:text-green-800 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                  )}
+                  {canCitizenManageIssue(item) && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteIssue(e, item)}
+                      className="px-2.5 py-1 text-xs font-semibold border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Trash2 size={12} /> Delete
+                    </button>
+                  )}
+                  <span className="text-xs font-semibold text-green-700 flex items-center gap-1 ml-1">
                     Details <ChevronRight size={16} />
                   </span>
                 </div>
@@ -256,14 +354,21 @@ export default function TrackIssues() {
 
               {/* Photo & Audio Preview */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-                {selectedIssue.image_url && (
+                {getIssueImageUrls(selectedIssue).length > 0 && (
                   <div className="border border-gray-200 p-2 bg-gray-50">
-                    <span className="text-xs text-gray-500 font-medium block mb-1">Attached Photo Evidence</span>
-                    <img
-                      src={selectedIssue.image_url.startsWith('http') ? selectedIssue.image_url : `${API_BASE_URL}${selectedIssue.image_url}`}
-                      alt="Proof"
-                      className="w-full h-44 object-cover border border-gray-200"
-                    />
+                    <span className="text-xs text-gray-500 font-medium block mb-1">
+                      Attached Photo Evidence ({getIssueImageUrls(selectedIssue).length})
+                    </span>
+                    <div className={`grid gap-2 ${getIssueImageUrls(selectedIssue).length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {getIssueImageUrls(selectedIssue).map((imgUrl, idx) => (
+                        <img
+                          key={imgUrl}
+                          src={imgUrl}
+                          alt={`Proof ${idx + 1}`}
+                          className={`w-full object-cover border border-gray-200 ${getIssueImageUrls(selectedIssue).length > 1 ? 'h-28' : 'h-44'}`}
+                        />
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -277,7 +382,17 @@ export default function TrackIssues() {
                     <div className="mt-3 text-xs text-gray-600 space-y-1">
                       <p><strong>Ward / Area:</strong> {selectedIssue.area}</p>
                       <p><strong>Landmark:</strong> {selectedIssue.landmark}</p>
-                      <p><strong>Coordinates:</strong> {selectedIssue.lat}, {selectedIssue.lng}</p>
+                      <p>
+                        <strong>Geotag:</strong> {Number(selectedIssue.lat).toFixed(5)}, {Number(selectedIssue.lng).toFixed(5)}{" "}
+                        <a
+                          href={`https://www.google.com/maps?q=${selectedIssue.lat},${selectedIssue.lng}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-green-700 font-semibold hover:underline ml-1"
+                        >
+                          Open Map ↗
+                        </a>
+                      </p>
                     </div>
                   </div>
 
@@ -306,6 +421,22 @@ export default function TrackIssues() {
                 </div>
               )}
 
+              {selectedIssue.resolution_image_url && (
+                <div className="bg-green-50 border border-green-300 p-4 mb-6 space-y-2">
+                  <div className="text-xs font-bold text-green-800 uppercase tracking-wider">
+                    Verified Geo-Tagged Resolution Proof
+                  </div>
+                  <img
+                    src={selectedIssue.resolution_image_url.startsWith('http') ? selectedIssue.resolution_image_url : `${API_BASE_URL}${selectedIssue.resolution_image_url}`}
+                    alt="Resolution Proof"
+                    className="w-full max-h-48 object-cover border border-green-200"
+                  />
+                  {selectedIssue.resolution_ai_verification && (
+                    <p className="text-xs text-gray-700">{selectedIssue.resolution_ai_verification}</p>
+                  )}
+                </div>
+              )}
+
               {/* Audit Timeline */}
               <div>
                 <h4 className="font-bold text-gray-900 text-sm uppercase tracking-wider mb-4">
@@ -330,7 +461,27 @@ export default function TrackIssues() {
                 )}
               </div>
 
-              <div className="mt-8 pt-4 border-t border-gray-200 flex justify-end">
+              <div className="mt-8 pt-4 border-t border-gray-200 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap gap-2">
+                  {canCitizenManageIssue(selectedIssue) && !["resolved", "rejected"].includes(String(selectedIssue.status || "").toLowerCase()) && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingIssue(selectedIssue)}
+                      className="px-4 py-2 text-xs font-semibold border border-gray-300 bg-white hover:border-green-600 text-gray-800 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Pencil size={14} /> Edit My Complaint
+                    </button>
+                  )}
+                  {canCitizenManageIssue(selectedIssue) && (
+                    <button
+                      type="button"
+                      onClick={(e) => handleDeleteIssue(e, selectedIssue)}
+                      className="px-4 py-2 text-xs font-semibold border border-red-300 bg-red-50 hover:bg-red-100 text-red-700 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 size={14} /> Delete My Complaint
+                    </button>
+                  )}
+                </div>
                 <button
                   onClick={() => setSelectedIssue(null)}
                   className="sa-btn px-6 py-2"
@@ -342,6 +493,22 @@ export default function TrackIssues() {
           </div>
         )}
       </main>
+
+      {editingIssue && (
+        <CitizenEditComplaintModal
+          issue={editingIssue}
+          onClose={() => setEditingIssue(null)}
+          onSaved={(updated) => {
+            setEditingIssue(null);
+            if (selectedIssue?.tracking_id === updated.tracking_id) {
+              setSelectedIssue(updated);
+            }
+            setActionMsg(`Complaint ${updated.tracking_id} updated.`);
+            fetchIssuesList();
+            setTimeout(() => setActionMsg(""), 4000);
+          }}
+        />
+      )}
 
       <Footer />
     </>

@@ -1,7 +1,18 @@
 import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Building, Lock, Mail, ArrowRight } from "lucide-react";
-import { loginUser } from "../../../services/api";
+import BackButton from "../../../components/BackButton";
+import { loginUser, getDepartmentPath } from "../../../services/api";
+
+const DEMO_DEPT_ACCOUNTS = [
+  { label: "Health & Sanitation", email: "dept@eco.com" },
+  { label: "Public Works (PWD)", email: "pwd@dept.com" },
+  { label: "Electricity & Lighting", email: "lighting@dept.com" },
+  { label: "Jal Sansthan (Water)", email: "water@dept.com" },
+  { label: "Sewage & Drainage", email: "sewage@eco.gov.in" },
+  { label: "Traffic & Transport", email: "traffic@dept.com" },
+  { label: "Horticulture & Forestry", email: "parks@dept.com" }
+];
 
 export default function DeptLogin() {
   const navigate = useNavigate();
@@ -16,20 +27,24 @@ export default function DeptLogin() {
 
     try {
       const res = await loginUser({ email: form.username, password: form.password, role: "dept_admin" });
-      if (res.success) {
+      if (res.success && res.user) {
+        localStorage.removeItem("superAdminAuth");
+        localStorage.removeItem("superAdminUser");
         localStorage.setItem("deptAuth", "true");
         localStorage.setItem("userRole", "dept_admin");
-        navigate("/dept/dashboard");
+        localStorage.setItem("deptUser", JSON.stringify(res.user));
+        navigate(
+          getDepartmentPath({
+            id: res.user.department_id,
+            name: res.user.department_name,
+            category_key: res.user.department_category
+          })
+        );
       } else {
         setError(res.message || "Invalid department credentials.");
       }
-    } catch (err) {
-      if (form.username === "dept@eco.com" && form.password === "123456") {
-        localStorage.setItem("deptAuth", "true");
-        navigate("/dept/dashboard");
-      } else {
-        setError("Network error or invalid credentials.");
-      }
+    } catch {
+      setError("Network error: Unable to reach authentication server.");
     } finally {
       setLoading(false);
     }
@@ -38,6 +53,9 @@ export default function DeptLogin() {
   return (
     <div className="flex items-center justify-center min-h-screen bg-gray-100 p-4">
       <div className="bg-white p-8 sa-card border border-gray-200 shadow-xl w-full max-w-md">
+        <div className="mb-4">
+          <BackButton fallbackTo="/" />
+        </div>
         <div className="text-center mb-6">
           <div className="w-12 h-12 bg-green-700 text-white rounded-full flex items-center justify-center mx-auto mb-3 shadow">
             <Building size={24} />
@@ -94,10 +112,38 @@ export default function DeptLogin() {
             </div>
           </div>
 
-          <div className="p-3 bg-gray-50 border border-gray-200 text-[11px] text-gray-600">
-            <p className="font-semibold text-gray-800">Demo Department Credentials:</p>
-            <p>Username: <code className="text-green-700">dept@eco.com</code></p>
-            <p>Password: <code className="text-green-700">123456</code></p>
+          <div className="p-3 bg-gray-50 border border-gray-200 text-[11px] text-gray-600 space-y-2">
+            <label htmlFor="quick-dept-select" className="block font-semibold text-gray-800">
+              Quick-Select Department (Password: <code className="text-green-700">123456</code>)
+            </label>
+            <select
+              id="quick-dept-select"
+              value={
+                DEMO_DEPT_ACCOUNTS.some(
+                  (a) => a.email.toLowerCase() === form.username.toLowerCase()
+                )
+                  ? form.username.toLowerCase()
+                  : ""
+              }
+              onChange={(e) => {
+                if (e.target.value) {
+                  setForm({ username: e.target.value, password: "123456" });
+                }
+              }}
+              className="sa-input py-2 text-xs font-medium text-gray-800 bg-white"
+            >
+              <option value="" disabled>
+                -- Select a department --
+              </option>
+              {DEMO_DEPT_ACCOUNTS.map((acc) => (
+                <option key={acc.email} value={acc.email.toLowerCase()}>
+                  {acc.label} ({acc.email})
+                </option>
+              ))}
+            </select>
+            <p className="text-[10px] text-gray-500">
+              Signing in redirects straight to that department&apos;s dedicated landing page.
+            </p>
           </div>
 
           <button

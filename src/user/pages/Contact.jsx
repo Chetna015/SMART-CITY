@@ -29,7 +29,7 @@ export default function Contact() {
                 <h3 className="text-lg font-semibold text-dark">
                   Phone Support
                 </h3>
-                <p className="text-secondary text-sm">+91 98765 43210</p>
+                <p className="text-secondary text-sm">+91 97940 14027</p>
                 <p className="text-secondary text-sm">Mon–Fri, 9AM–6PM IST</p>
               </div>
             </div>

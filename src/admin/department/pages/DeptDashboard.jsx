@@ -1,8 +1,7 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import DeptAdminLayout from "../components/DeptAdminLayout";
-import { MapContainer, TileLayer, CircleMarker, Popup } from "react-leaflet";
-import "leaflet/dist/leaflet.css";
+import HotspotClusterMap from "../../../components/HotspotClusterMap";
 import {
   ResponsiveContainer,
   BarChart,
@@ -13,22 +12,23 @@ import {
   Cell,
   CartesianGrid
 } from "recharts";
-import { MapPin, ArrowRight, RefreshCw, AlertCircle, CheckCircle, Clock } from "lucide-react";
-import { getIssues, API_BASE_URL } from "../../../services/api";
+import { MapPin, ArrowRight, RefreshCw } from "lucide-react";
+import { getIssues } from "../../../services/api";
 
 export default function DeptDashboard() {
   const navigate = useNavigate();
 
-  const [departmentName, setDepartmentName] = useState("Health & Sanitation Department");
-  const [deptId, setDeptId] = useState(1);
+  const [departmentName, setDepartmentName] = useState("");
+  const [deptId, setDeptId] = useState(null);
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const loadData = async () => {
+  const loadData = useCallback(async (targetDeptId) => {
+    if (!targetDeptId) return;
     setLoading(true);
     try {
-      // Fetch issues for this department
-      const res = await getIssues({ department_id: deptId });
+      // Fetch issues for the logged-in admin's department
+      const res = await getIssues({ department_id: targetDeptId });
       if (res.success && res.issues) {
         setIssues(res.issues);
       }
@@ -37,16 +37,27 @@ export default function DeptDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
     const ok = localStorage.getItem("deptAuth");
-    if (!ok) {
-      navigate("/dept/login");
-    } else {
-      loadData();
+    const rawUser = localStorage.getItem("deptUser");
+    let parsedUser = null;
+    try {
+      parsedUser = rawUser ? JSON.parse(rawUser) : null;
+    } catch {
+      parsedUser = null;
     }
-  }, [navigate]);
+
+    if (!ok || !parsedUser?.department_id) {
+      navigate("/dept/login");
+      return;
+    }
+
+    setDeptId(parsedUser.department_id);
+    setDepartmentName(parsedUser.department_name || "Department Operations");
+    loadData(parsedUser.department_id);
+  }, [navigate, loadData]);
 
   const total = issues.length;
   const pending = issues.filter(i => i.status === 'pending').length;
@@ -60,28 +71,12 @@ export default function DeptDashboard() {
     { label: "Successfully Resolved", value: resolved, sub: "Closed reports", color: "text-green-700" },
   ];
 
-  const statusColors = {
-    pending: "#f59e0b",
-    accepted: "#6366f1",
-    "in-progress": "#2563eb",
-    resolved: "#16a34a",
-    rejected: "#ef4444"
-  };
-
   // Prepare chart data
   const chartData = [
     { status: "Pending", count: pending, color: "#f59e0b" },
     { status: "In-Progress", count: inProgress, color: "#2563eb" },
     { status: "Resolved", count: resolved, color: "#16a34a" }
   ];
-
-  // Map center
-  const center = useMemo(() => {
-    if (!issues.length) return [25.3200, 82.9860];
-    const lat = issues.reduce((s, i) => s + (i.lat || 25.32), 0) / issues.length;
-    const lng = issues.reduce((s, i) => s + (i.lng || 82.98), 0) / issues.length;
-    return [lat, lng];
-  }, [issues]);
 
   return (
     <DeptAdminLayout>
@@ -101,8 +96,8 @@ export default function DeptDashboard() {
           </div>
 
           <div className="flex items-center gap-3">
-            <button onClick={loadData} className="sa-btn secondary px-3 py-2 text-xs flex items-center gap-1">
-              <RefreshCw size={14} /> Refresh
+            <button onClick={() => loadData(deptId)} disabled={loading} className="sa-btn secondary px-3 py-2 text-xs flex items-center gap-1">
+              <RefreshCw size={14} className={loading ? "animate-spin" : ""} /> {loading ? "Loading..." : "Refresh"}
             </button>
             <Link to="/dept/issues" className="sa-btn px-4 py-2 text-sm font-semibold flex items-center gap-2">
               Manage Incident Queue <ArrowRight size={16} />
@@ -135,66 +130,17 @@ export default function DeptDashboard() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-3 text-xs text-gray-600">
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Pending
+              <div className="flex flex-wrap items-center gap-3 text-xs text-gray-600">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 inline-block bg-red-600"></span> Distinct Dot Colors = Individual Reports
                 </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-blue-600"></span> Active
-                </span>
-                <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-green-600"></span> Fixed
+                <span className="flex items-center gap-1.5">
+                  <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-700 text-white">N</span> Cluster Count at Same Spot
                 </span>
               </div>
             </div>
 
-            <div className="h-[340px] w-full border border-gray-200 overflow-hidden relative">
-              <MapContainer
-                center={center}
-                zoom={13}
-                scrollWheelZoom={false}
-                style={{ height: "100%", width: "100%" }}
-              >
-                <TileLayer
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-
-                {issues.map((it) => (
-                  <CircleMarker
-                    key={it.id}
-                    center={[it.lat || 25.32, it.lng || 82.98]}
-                    radius={it.priority === 'High' ? 12 : 9}
-                    pathOptions={{
-                      color: statusColors[it.status] || "#f59e0b",
-                      fillColor: statusColors[it.status] || "#f59e0b",
-                      fillOpacity: 0.85,
-                      weight: 2
-                    }}
-                  >
-                    <Popup>
-                      <div className="text-xs max-w-[200px]">
-                        <span className="font-mono font-bold text-green-700 block mb-1">
-                          {it.tracking_id}
-                        </span>
-                        <strong className="block text-gray-900 mb-1">{it.title}</strong>
-                        <p className="text-gray-500 mb-1">{it.area}</p>
-                        <span className="font-semibold uppercase text-xs block text-gray-700">
-                          Status: {it.status}
-                        </span>
-                        {it.image_url && (
-                          <img
-                            src={it.image_url.startsWith('http') ? it.image_url : `${API_BASE_URL}${it.image_url}`}
-                            alt="Evidence"
-                            className="w-full h-16 object-cover mt-2 rounded border"
-                          />
-                        )}
-                      </div>
-                    </Popup>
-                  </CircleMarker>
-                ))}
-              </MapContainer>
-            </div>
+            <HotspotClusterMap issues={issues} heightClass="h-[340px]" />
           </div>
 
           {/* STATUS WORKLOAD CHART */}

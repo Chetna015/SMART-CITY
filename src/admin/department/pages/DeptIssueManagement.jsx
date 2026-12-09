@@ -1,12 +1,24 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { 
-  Eye, CheckCircle2, Clock, XCircle, Search, Filter, 
-  MapPin, User, Phone, Building2, Check, Sparkles, X, AlertTriangle 
+  Eye, CheckCircle2, Search, 
+  MapPin, Sparkles, X 
 } from "lucide-react";
 import DeptAdminLayout from "../components/DeptAdminLayout";
-import { getIssues, updateIssueStatus, API_BASE_URL } from "../../../services/api";
+import ResolutionProofPanel from "../../../components/ResolutionProofPanel";
+import WorkflowStageActions from "../../../components/WorkflowStageActions";
+import {
+  getIssues,
+  updateIssueStatus,
+  getIssueImageUrls,
+  isStageAllowed,
+  getStageSequenceWarning,
+  API_BASE_URL
+} from "../../../services/api";
 
 export default function DeptIssueManagement() {
+  const navigate = useNavigate();
+  const [deptUser, setDeptUser] = useState(null);
   const [issues, setIssues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("all"); // 'all', 'pending', 'in-progress', 'resolved'
@@ -17,13 +29,20 @@ export default function DeptIssueManagement() {
   const [assignedStaff, setAssignedStaff] = useState("");
   const [rejectReason, setRejectReason] = useState("");
   const [resolutionRemarks, setResolutionRemarks] = useState("");
+  const [proofFile, setProofFile] = useState(null);
+  const [proofPreview, setProofPreview] = useState(null);
+  const [proofCoords, setProofCoords] = useState(null);
+  const [proofVerified, setProofVerified] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [stageWarning, setStageWarning] = useState("");
   const [actionLoading, setActionLoading] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState("");
 
-  const loadIssues = async () => {
+  const loadIssues = useCallback(async (targetDeptId) => {
+    if (!targetDeptId) return;
     setLoading(true);
     try {
-      const res = await getIssues({ department_id: 1 });
+      const res = await getIssues({ department_id: targetDeptId });
       if (res.success && res.issues) {
         setIssues(res.issues);
       }
@@ -32,24 +51,69 @@ export default function DeptIssueManagement() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadIssues();
-  }, []);
+    const ok = localStorage.getItem("deptAuth");
+    const rawUser = localStorage.getItem("deptUser");
+    let parsedUser = null;
+    try {
+      parsedUser = rawUser ? JSON.parse(rawUser) : null;
+    } catch {
+      parsedUser = null;
+    }
+
+    if (!ok || !parsedUser?.department_id) {
+      navigate("/dept/login");
+      return;
+    }
+
+    setDeptUser(parsedUser);
+    loadIssues(parsedUser.department_id);
+  }, [navigate, loadIssues]);
 
   const openActionModal = (item) => {
     setSelected(item);
     setAssignedStaff(item.assigned_staff || "Field Crew Alpha");
     setRejectReason(item.rejection_reason || "");
     setResolutionRemarks(item.resolution_remarks || "Inspection completed and hazard cleared.");
+    if (proofPreview) URL.revokeObjectURL(proofPreview);
+    setProofFile(null);
+    setProofPreview(null);
+    setProofCoords(null);
+    setProofVerified(false);
+    setActionError("");
+    setStageWarning("");
   };
 
   const handleUpdateStatus = async (newStatus) => {
     if (!selected) return;
-    if (newStatus === "rejected" && !rejectReason.trim()) {
-      alert("Please provide a reason for rejecting the report.");
+    setActionError("");
+    setStageWarning("");
+
+    if (!isStageAllowed(selected.status, newStatus)) {
+      setStageWarning(getStageSequenceWarning(selected.status, newStatus));
       return;
+    }
+
+    if (newStatus === "rejected" && !rejectReason.trim()) {
+      setStageWarning("Please provide a reason for rejecting the report.");
+      return;
+    }
+
+    if (newStatus === "resolved") {
+      if (!proofFile) {
+        setActionError("Please capture or upload a geo-tagged resolution proof photo before clicking Resolve & Close.");
+        return;
+      }
+      if (!proofCoords) {
+        setActionError("Live GPS geotag coordinates are required. Click 'Capture Live GPS' near the complaint site.");
+        return;
+      }
+      if (!proofVerified) {
+        setActionError("Uploaded photo has not passed location & issue evidence verification. Upload a genuine on-site photo of the resolved complaint.");
+        return;
+      }
     }
 
     setActionLoading(true);
@@ -59,18 +123,36 @@ export default function DeptIssueManagement() {
         assigned_staff: assignedStaff,
         rejection_reason: newStatus === "rejected" ? rejectReason : null,
         resolution_remarks: newStatus === "resolved" ? resolutionRemarks : null,
-        actor: "Health & Sanitation Dept Officer"
+        actor: deptUser ? `${deptUser.name} (${deptUser.department_name})` : "Department Staff"
       };
+
+      if (newStatus === "resolved") {
+        payload.resolutionImage = proofFile;
+        payload.resolution_lat = String(proofCoords.lat);
+        payload.resolution_lng = String(proofCoords.lng);
+      }
 
       const res = await updateIssueStatus(selected.id, payload);
       if (res.success) {
+        if (proofPreview) URL.revokeObjectURL(proofPreview);
+        setProofFile(null);
+        setProofPreview(null);
+        setProofCoords(null);
         setFeedbackMsg(`Issue ${selected.tracking_id} successfully updated to ${newStatus.toUpperCase()}!`);
-        setSelected(null);
-        loadIssues();
+        if (newStatus === "resolved" || newStatus === "rejected") {
+          setSelected(null);
+        } else if (res.issue) {
+          setSelected(res.issue);
+        }
+        loadIssues(deptUser?.department_id);
         setTimeout(() => setFeedbackMsg(""), 4000);
+      } else if (res.code === "INVALID_STAGE_SEQUENCE") {
+        setStageWarning(res.message || "Please follow the workflow sequence.");
+      } else {
+        setActionError(res.message || "Unable to update status.");
       }
-    } catch (err) {
-      alert("Error updating status. Please check backend connection.");
+    } catch {
+      setActionError("Error updating status. Please check backend connection.");
     } finally {
       setActionLoading(false);
     }
@@ -112,7 +194,9 @@ export default function DeptIssueManagement() {
       <div className="p-6 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-200 gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Department Incident Queue</h1>
+            <h1 className="text-3xl font-bold text-gray-900">
+              {deptUser?.department_name ? `${deptUser.department_name} — Incident Queue` : "Department Incident Queue"}
+            </h1>
             <p className="text-sm text-gray-500 mt-1">
               Review incoming AI-routed complaints, assign squads, and dispatch field resolutions.
             </p>
@@ -192,7 +276,12 @@ export default function DeptIssueManagement() {
                 filteredIssues.map((it) => (
                   <tr key={it.id} className="hover:bg-gray-50/80 transition">
                     <td className="py-4 px-4 font-mono font-bold text-green-700">
-                      {it.tracking_id}
+                      <div>{it.tracking_id}</div>
+                      {(it.cluster_count || 1) >= 2 && (
+                        <span className="inline-block mt-1 text-[10px] font-sans font-bold bg-red-100 text-red-800 border border-red-300 px-1.5 py-0.5">
+                          {it.cluster_count}x Cluster {it.is_cluster_lead ? "• LEAD" : ""}
+                        </span>
+                      )}
                     </td>
 
                     <td className="py-4 px-4">
@@ -258,14 +347,21 @@ export default function DeptIssueManagement() {
 
               {/* Photo & Audio Evidence */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-                {selected.image_url ? (
+                {getIssueImageUrls(selected).length > 0 ? (
                   <div className="border border-gray-200 p-2 bg-gray-50">
-                    <span className="text-[11px] text-gray-500 font-semibold block mb-1">Attached Photo Evidence</span>
-                    <img
-                      src={selected.image_url.startsWith('http') ? selected.image_url : `${API_BASE_URL}${selected.image_url}`}
-                      alt="Proof"
-                      className="w-full h-36 object-cover border border-gray-200"
-                    />
+                    <span className="text-[11px] text-gray-500 font-semibold block mb-1">
+                      Attached Photo Evidence ({getIssueImageUrls(selected).length})
+                    </span>
+                    <div className={`grid gap-2 ${getIssueImageUrls(selected).length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                      {getIssueImageUrls(selected).map((imgUrl, idx) => (
+                        <img
+                          key={imgUrl}
+                          src={imgUrl}
+                          alt={`Proof ${idx + 1}`}
+                          className={`w-full object-cover border border-gray-200 ${getIssueImageUrls(selected).length > 1 ? 'h-24' : 'h-36'}`}
+                        />
+                      ))}
+                    </div>
                   </div>
                 ) : (
                   <div className="border border-gray-200 p-4 bg-gray-50 text-center text-xs text-gray-400 flex items-center justify-center">
@@ -279,6 +375,19 @@ export default function DeptIssueManagement() {
                   <p><strong>Phone:</strong> {selected.reporter_phone}</p>
                   <p><strong>Area:</strong> {selected.area}</p>
                   <p><strong>Landmark:</strong> {selected.landmark}</p>
+                  {selected.lat != null && selected.lng != null && (
+                    <p>
+                      <strong>Geotag:</strong> {Number(selected.lat).toFixed(5)}, {Number(selected.lng).toFixed(5)}{" "}
+                      <a
+                        href={`https://www.google.com/maps?q=${selected.lat},${selected.lng}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-green-700 font-semibold hover:underline ml-1"
+                      >
+                        Open Map ↗
+                      </a>
+                    </p>
+                  )}
                   {selected.audio_url && (
                     <div className="pt-2 border-t border-gray-200 mt-2">
                       <span className="font-semibold block mb-1">Voice Recording:</span>
@@ -331,40 +440,33 @@ export default function DeptIssueManagement() {
                   />
                 </div>
 
-                {/* ACTION BUTTONS GROUP */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2">
-                  <button
-                    disabled={actionLoading}
-                    onClick={() => handleUpdateStatus("accepted")}
-                    className="sa-btn text-xs py-2.5 justify-center bg-indigo-600 hover:bg-indigo-700"
-                  >
-                    <Check size={14} /> Accept Task
-                  </button>
+                <ResolutionProofPanel
+                  issue={selected}
+                  proofFile={proofFile}
+                  proofPreview={proofPreview}
+                  proofCoords={proofCoords}
+                  resolutionRemarks={resolutionRemarks}
+                  onChangeFile={(file, preview) => {
+                    setProofFile(file);
+                    setProofPreview(preview);
+                    setActionError("");
+                    setStageWarning("");
+                  }}
+                  onChangeCoords={(c) => {
+                    setProofCoords(c);
+                    setActionError("");
+                    setStageWarning("");
+                  }}
+                  onVerificationChange={setProofVerified}
+                  errorMsg={actionError}
+                />
 
-                  <button
-                    disabled={actionLoading}
-                    onClick={() => handleUpdateStatus("in-progress")}
-                    className="sa-btn text-xs py-2.5 justify-center bg-blue-600 hover:bg-blue-700"
-                  >
-                    <Clock size={14} /> Mark Active
-                  </button>
-
-                  <button
-                    disabled={actionLoading}
-                    onClick={() => handleUpdateStatus("resolved")}
-                    className="sa-btn text-xs py-2.5 justify-center bg-green-700 hover:bg-green-800"
-                  >
-                    <CheckCircle2 size={14} /> Resolve & Close
-                  </button>
-
-                  <button
-                    disabled={actionLoading}
-                    onClick={() => handleUpdateStatus("rejected")}
-                    className="sa-btn text-xs py-2.5 justify-center bg-red-600 hover:bg-red-700"
-                  >
-                    <XCircle size={14} /> Reject Report
-                  </button>
-                </div>
+                <WorkflowStageActions
+                  currentStatus={selected.status}
+                  actionLoading={actionLoading}
+                  warningMessage={stageWarning}
+                  onSelectStage={handleUpdateStatus}
+                />
               </div>
             </div>
           </div>

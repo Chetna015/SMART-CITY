@@ -67,7 +67,7 @@ export default function Footer() {
           <h3 className="text-lg font-semibold text-dark">Contact Us</h3>
 
           <ul className="mt-4 space-y-3 text-secondary">
-            <li>📞 +91 98765 43210</li>
+            <li>📞 +91 97940 14027</li>
             <li>📧 support@civicreport.com</li>
             <li>
               📍 456 Civil Lines Road <br />
@@ -79,7 +79,7 @@ export default function Footer() {
 
       {/* Copyright */}
       <div className="text-center py-4 border-t border-borderCol text-secondary">
-        © 2025 Eco Saathi. All rights reserved.
+        © 2026 Eco Saathi. All rights reserved.
       </div>
     </footer>
   );

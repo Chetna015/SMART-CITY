@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { Phone, KeyRound, User, ArrowRight, CheckCircle2 } from "lucide-react";
-import { loginUser } from "../../services/api";
+import { Phone, KeyRound, User, ArrowRight, CheckCircle2, Loader2 } from "lucide-react";
+import BackButton from "../../components/BackButton";
+import { loginUser, lookupCitizen } from "../../services/api";
 
 export default function LoginCitizen() {
   const navigate = useNavigate();
@@ -14,6 +15,7 @@ export default function LoginCitizen() {
   const [otp, setOtp] = useState("");
   const [username, setUsername] = useState("");
   const [infoMsg, setInfoMsg] = useState("");
+  const [loading, setLoading] = useState(false);
 
   // STEP 1: SEND OTP
   const sendOtp = () => {
@@ -27,37 +29,81 @@ export default function LoginCitizen() {
   };
 
   // STEP 2: VERIFY OTP
-  const verifyOtp = () => {
+  const verifyOtp = async () => {
     if (!otp || otp.length < 4) {
       alert("Please enter a valid OTP (e.g. 123456).");
       return;
     }
+
+    setLoading(true);
+    try {
+      const lookupRes = await lookupCitizen(mobile);
+      const existingCitizen = lookupRes?.success ? lookupRes.citizen : null;
+
+      if (existingCitizen && existingCitizen.name) {
+        const loginRes = await loginUser({ phone: mobile, username: existingCitizen.name });
+        const citizenUser = loginRes?.user || existingCitizen;
+
+        localStorage.removeItem("deptAuth");
+        localStorage.removeItem("deptUser");
+        localStorage.removeItem("superAdminAuth");
+        localStorage.removeItem("superAdminUser");
+        localStorage.setItem("citizenName", citizenUser.name);
+        localStorage.setItem("citizenPhone", citizenUser.phone || mobile);
+        localStorage.setItem("userRole", "citizen");
+
+        navigate(redirectTo);
+        return;
+      }
+    } catch (err) {
+      console.warn("Citizen lookup error:", err);
+    } finally {
+      setLoading(false);
+    }
+
+    // New citizen: move to step 3 to register their name
     setStep(3);
   };
 
-  // STEP 3: COMPLETE CITIZEN LOGIN
+  // STEP 3: COMPLETE CITIZEN REGISTRATION & LOGIN
   const completeLogin = async () => {
     if (!username.trim()) {
       alert("Please enter your name");
       return;
     }
 
+    setLoading(true);
     try {
-      await loginUser({ phone: mobile, username });
+      const res = await loginUser({ phone: mobile, username: username.trim() });
+      if (!res.success) {
+        alert(res.message || res.error || "Unable to complete citizen login.");
+        return;
+      }
+
+      const savedUser = res.user || { name: username.trim(), phone: mobile };
+      localStorage.removeItem("deptAuth");
+      localStorage.removeItem("deptUser");
+      localStorage.removeItem("superAdminAuth");
+      localStorage.removeItem("superAdminUser");
+      localStorage.setItem("citizenName", savedUser.name);
+      localStorage.setItem("citizenPhone", savedUser.phone || mobile);
+      localStorage.setItem("userRole", "citizen");
+
+      navigate(redirectTo);
     } catch (err) {
-      console.warn("Backend auth sync warning:", err);
+      console.warn("Backend auth error:", err);
+      alert("Network error contacting authentication server.");
+    } finally {
+      setLoading(false);
     }
-
-    localStorage.setItem("citizenName", username);
-    localStorage.setItem("citizenPhone", mobile);
-    localStorage.setItem("userRole", "citizen");
-
-    navigate(redirectTo);
   };
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 bg-gray-100">
       <div className="sa-card w-full max-w-md bg-white border border-gray-200 shadow-xl p-8">
+        <div className="mb-4">
+          <BackButton fallbackTo="/" />
+        </div>
         <div className="text-center mb-6">
           <div className="w-12 h-12 bg-green-700 text-white rounded-full flex items-center justify-center mx-auto mb-3 shadow">
             <span className="text-xl">🌿</span>
@@ -133,8 +179,12 @@ export default function LoginCitizen() {
             </div>
 
             <div className="flex gap-2">
-              <button className="flex-1 sa-btn py-2.5 justify-center text-xs font-bold" onClick={verifyOtp}>
-                Verify OTP
+              <button
+                className="flex-1 sa-btn py-2.5 justify-center text-xs font-bold"
+                onClick={verifyOtp}
+                disabled={loading}
+              >
+                {loading ? "Verifying..." : "Verify OTP"}
               </button>
               <button className="sa-btn secondary text-xs py-2.5" onClick={sendOtp}>
                 Resend
@@ -167,8 +217,9 @@ export default function LoginCitizen() {
             <button
               className="w-full sa-btn py-3 justify-center text-sm font-bold shadow-sm"
               onClick={completeLogin}
+              disabled={loading}
             >
-              Complete Registration & Proceed <ArrowRight size={16} />
+              {loading ? "Signing In..." : "Complete Registration & Proceed"} <ArrowRight size={16} />
             </button>
           </div>
         )}

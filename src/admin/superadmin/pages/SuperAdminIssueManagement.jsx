@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Search, Filter, Eye, X, Building2, MapPin, Calendar, Clock, Sparkles } from "lucide-react";
 import SuperAdminLayout from "../components/SuperAdminLayout";
-import { getIssues, getIssueById, getDepartments, API_BASE_URL } from "../../../services/api";
+import { getIssues, getIssueById, getDepartments, getIssueImageUrls } from "../../../services/api";
 
 export default function SuperAdminIssueManagement() {
   const [issues, setIssues] = useState([]);
@@ -184,6 +184,11 @@ export default function SuperAdminIssueManagement() {
                         <span className={`text-xs font-bold px-2 py-0.5 ${item.priority === 'High' ? 'bg-red-50 text-red-700' : 'bg-gray-100 text-gray-700'}`}>
                           {item.priority}
                         </span>
+                        {(item.cluster_count || 1) >= 2 && (
+                          <span className="block mt-1 text-[10px] font-bold text-red-700">
+                            {item.cluster_count}x Cluster {item.is_cluster_lead ? "(Lead)" : ""}
+                          </span>
+                        )}
                       </td>
 
                       <td className="py-4 px-4 min-w-[150px]">
@@ -237,19 +242,35 @@ export default function SuperAdminIssueManagement() {
 
               <h2 className="text-xl font-bold text-gray-900 mb-4">{selectedIssue.title}</h2>
 
-              {selectedIssue.image_url && (
-                <div className="mb-4">
-                  <img
-                    src={selectedIssue.image_url.startsWith('http') ? selectedIssue.image_url : `${API_BASE_URL}${selectedIssue.image_url}`}
-                    alt="Proof"
-                    className="w-full h-44 object-cover border border-gray-200"
-                  />
+              {getIssueImageUrls(selectedIssue).length > 0 && (
+                <div className={`grid gap-2 mb-4 ${getIssueImageUrls(selectedIssue).length > 1 ? 'grid-cols-3' : 'grid-cols-1'}`}>
+                  {getIssueImageUrls(selectedIssue).map((imgUrl, idx) => (
+                    <img
+                      key={imgUrl}
+                      src={imgUrl}
+                      alt={`Proof ${idx + 1}`}
+                      className={`w-full object-cover border border-gray-200 ${getIssueImageUrls(selectedIssue).length > 1 ? 'h-32' : 'h-44'}`}
+                    />
+                  ))}
                 </div>
               )}
 
               <div className="bg-gray-50 p-4 border border-gray-200 space-y-2 text-xs text-gray-700 mb-6">
                 <p><strong>Department:</strong> {selectedIssue.department_name}</p>
                 <p><strong>Area / Mohalla:</strong> {selectedIssue.area} ({selectedIssue.landmark})</p>
+                {selectedIssue.lat != null && selectedIssue.lng != null && (
+                  <p>
+                    <strong>Geotag Coordinates:</strong> {Number(selectedIssue.lat).toFixed(5)}, {Number(selectedIssue.lng).toFixed(5)}{" "}
+                    <a
+                      href={`https://www.google.com/maps?q=${selectedIssue.lat},${selectedIssue.lng}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-green-700 font-semibold hover:underline ml-1"
+                    >
+                      Open Map ↗
+                    </a>
+                  </p>
+                )}
                 <p><strong>Reporter Contact:</strong> {selectedIssue.reporter_name} ({selectedIssue.reporter_phone})</p>
                 <p><strong>Current Status:</strong> <span className="font-bold uppercase">{selectedIssue.status}</span></p>
                 {selectedIssue.assigned_staff && <p><strong>Assigned Crew:</strong> {selectedIssue.assigned_staff}</p>}
