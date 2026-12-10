@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
+import LiveCameraModal from "../../components/LiveCameraModal";
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap, useMapEvents } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import { reportIssue, uploadVoiceNote, analyzeWithAI, getAIStatus } from "../../services/api";
@@ -60,6 +61,7 @@ export default function ReportIssue() {
   const [imagePreviews, setImagePreviews] = useState([]);
   const [photoLimitNotice, setPhotoLimitNotice] = useState("");
   const [userUrgency, setUserUrgency] = useState("Medium");
+  const [cameraOpen, setCameraOpen] = useState(false);
   const photoInputRef = useRef(null);
   const cameraInputRef = useRef(null);
 
@@ -244,11 +246,9 @@ export default function ReportIssue() {
     };
   }, [detectLocation]);
 
-  // ---------------- IMAGE UPLOAD (UP TO 3 PHOTOS) ----------------
-  const handleImageUpload = (e) => {
-    const picked = Array.from(e.target.files || []);
-    e.target.value = "";
-    if (picked.length === 0) return;
+  // ---------------- IMAGE UPLOAD & LIVE CAMERA (UP TO 3 PHOTOS) ----------------
+  const attachImageFiles = (picked = []) => {
+    if (!picked || picked.length === 0) return;
 
     const remainingSlots = MAX_PHOTOS - imageFiles.length;
     if (remainingSlots <= 0) {
@@ -273,6 +273,12 @@ export default function ReportIssue() {
     setImagePreviews(updatedPreviews);
     // Trigger real AI Vision Analysis across all uploaded photos
     triggerAIAnalysis({ customDesc: description, nextImageFiles: updatedFiles });
+  };
+
+  const handleImageUpload = (e) => {
+    const picked = Array.from(e.target.files || []);
+    e.target.value = "";
+    attachImageFiles(picked);
   };
 
   const handleRemoveImage = (e, indexToRemove) => {
@@ -735,7 +741,7 @@ export default function ReportIssue() {
                     accept="image/*"
                     multiple
                     onChange={handleImageUpload}
-                    className="hidden"
+                    className="sr-only"
                   />
                   <input
                     ref={cameraInputRef}
@@ -743,7 +749,7 @@ export default function ReportIssue() {
                     accept="image/*"
                     capture="environment"
                     onChange={handleImageUpload}
-                    className="hidden"
+                    className="sr-only"
                   />
                   {imagePreviews.length === 0 ? (
                     <>
@@ -757,7 +763,7 @@ export default function ReportIssue() {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            cameraInputRef.current?.click();
+                            setCameraOpen(true);
                           }}
                           className="sa-btn px-3 py-2 text-xs font-semibold"
                         >
@@ -800,7 +806,7 @@ export default function ReportIssue() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              cameraInputRef.current?.click();
+                              setCameraOpen(true);
                             }}
                             className="border-2 border-dashed border-gray-300 hover:border-green-600 rounded flex flex-col items-center justify-center h-[106px] text-gray-500 hover:text-green-700 bg-white/70 text-xs font-medium cursor-pointer"
                           >
@@ -1189,6 +1195,16 @@ export default function ReportIssue() {
           </form>
         </div>
       </main>
+
+      <LiveCameraModal
+        isOpen={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onCapture={(file) => attachImageFiles([file])}
+        onFallbackNativeCamera={() => {
+          setCameraOpen(false);
+          cameraInputRef.current?.click();
+        }}
+      />
 
       <Footer />
     </>
