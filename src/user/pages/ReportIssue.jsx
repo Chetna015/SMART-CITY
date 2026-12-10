@@ -662,7 +662,7 @@ export default function ReportIssue() {
             <div>
               <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Report a Civic Issue</h1>
               <p className="text-sm text-gray-500 mt-1">
-                Citizen Reporter: <strong>{citizenName}</strong> | Varanasi Municipal Smart Grid
+                Citizen Reporter: <strong>{citizenName}</strong>
               </p>
             </div>
             <div
@@ -1064,11 +1064,11 @@ export default function ReportIssue() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
                 <div>
-                  <label className="text-xs text-gray-600 block mb-1">Ward / Mohalla / Area</label>
+                  <label className="text-xs text-gray-600 block mb-1">Area / Locality</label>
                   <input
                     type="text"
                     required
-                    placeholder="e.g. DLW Colony, Sigra, Cantt"
+                    placeholder="e.g. Sector 4, Civil Lines, Main Market"
                     value={area}
                     onChange={(e) => setArea(e.target.value)}
                     className="sa-input"

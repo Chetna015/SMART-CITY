@@ -131,7 +131,7 @@ export default function TrackIssues() {
         <div className="mb-6 sm:mb-8">
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Track Civic Issues</h1>
           <p className="text-gray-600 mt-1">
-            Real-time public tracker for all civic complaints submitted across Varanasi wards.
+            Real-time public tracker for all submitted civic complaints.
           </p>
         </div>
 
@@ -282,7 +282,7 @@ export default function TrackIssues() {
 
                     <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 mt-2">
                       <span className="flex items-center gap-1">
-                        <MapPin size={14} className="text-gray-400" /> {item.area || item.location_address || "Varanasi"}
+                        <MapPin size={14} className="text-gray-400" /> {item.area || item.location_address || "Location pending"}
                       </span>
                       <span className="flex items-center gap-1">
                         <Building2 size={14} className="text-gray-400" /> {item.department_name}
@@ -380,7 +380,7 @@ export default function TrackIssues() {
                     </p>
 
                     <div className="mt-3 text-xs text-gray-600 space-y-1">
-                      <p><strong>Ward / Area:</strong> {selectedIssue.area}</p>
+                      <p><strong>Area:</strong> {selectedIssue.area}</p>
                       <p><strong>Landmark:</strong> {selectedIssue.landmark}</p>
                       <p>
                         <strong>Geotag:</strong> {Number(selectedIssue.lat).toFixed(5)}, {Number(selectedIssue.lng).toFixed(5)}{" "}
