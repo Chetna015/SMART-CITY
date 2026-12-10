@@ -1461,9 +1461,10 @@ app.get('/api/analytics/overview', async (req, res) => {
 
     const rows = data || [];
     const total = rows.length;
-    const pending = rows.filter((r) => r.status === 'pending').length;
-    const inProgress = rows.filter((r) => r.status === 'in-progress' || r.status === 'accepted').length;
-    const resolved = rows.filter((r) => r.status === 'resolved').length;
+    const pending = rows.filter((r) => String(r.status || '').toLowerCase() === 'pending').length;
+    const inProgress = rows.filter((r) => ['in-progress', 'accepted'].includes(String(r.status || '').toLowerCase())).length;
+    const resolved = rows.filter((r) => String(r.status || '').toLowerCase() === 'resolved').length;
+    const active = pending + inProgress;
     const resolutionRate = total > 0 ? `${Math.round((resolved / total) * 100)}%` : '0%';
 
     const categoryNames = {
@@ -1496,6 +1497,7 @@ app.get('/api/analytics/overview', async (req, res) => {
       count
     }));
 
+    res.set('Cache-Control', 'no-store');
     res.json({
       success: true,
       stats: [
@@ -1505,6 +1507,14 @@ app.get('/api/analytics/overview', async (req, res) => {
         { label: 'Resolved Issues', value: resolved },
         { label: 'Resolution Rate', value: resolutionRate }
       ],
+      impact: {
+        total,
+        resolved,
+        active,
+        pending,
+        inProgress,
+        resolutionRate
+      },
       pieData,
       monthlyData,
       priorityBreakdown

@@ -142,7 +142,7 @@ export async function updateIssueStatus(id, updateData) {
 }
 
 export async function getOverviewAnalytics() {
-  const res = await fetch(`${API_BASE_URL}/api/analytics/overview`);
+  const res = await fetch(`${API_BASE_URL}/api/analytics/overview`, { cache: 'no-store' });
   return res.json();
 }
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { 
   Camera, Mic, MapPin, Send, Sparkles, Brain, 
@@ -7,9 +7,68 @@ import {
 } from "lucide-react";
 import Navbar from "../../components/Navbar";
 import Footer from "../../components/Footer";
+import { getOverviewAnalytics } from "../../services/api";
+import { supabase } from "../../services/supabase";
 
 export default function Home() {
   const [activeStage, setActiveStage] = useState(0);
+  const [impact, setImpact] = useState({
+    total: null,
+    resolved: null,
+    active: null,
+    resolutionRate: null
+  });
+
+  useEffect(() => {
+    let mounted = true;
+
+    const fetchImpact = () => {
+      getOverviewAnalytics()
+        .then((res) => {
+          if (mounted && res?.success && res.impact) {
+            setImpact({
+              total: res.impact.total,
+              resolved: res.impact.resolved,
+              active: res.impact.active,
+              resolutionRate: res.impact.resolutionRate
+            });
+          }
+        })
+        .catch(() => {
+          // Keep previous counts on transient network error
+        });
+    };
+
+    fetchImpact();
+
+    const onFocus = () => fetchImpact();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") fetchImpact();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibility);
+
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === "visible") fetchImpact();
+    }, 15000);
+
+    const channel = supabase
+      .channel("home-impact-live")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "complaints" },
+        () => fetchImpact()
+      )
+      .subscribe();
+
+    return () => {
+      mounted = false;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(intervalId);
+      supabase.removeChannel(channel);
+    };
+  }, []);
 
   const workflowStages = [
     {
@@ -213,12 +272,24 @@ export default function Home() {
           Real results delivered across municipal departments
         </p>
 
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6">
           {[
-            { value: "1,247", label: "Issues Logged" },
-            { value: "98.4%", label: "Accurate Routing" },
-            { value: "83%", label: "Resolved On Time" },
-            { value: "< 24h", label: "Average Response Time" },
+            {
+              value: impact.total !== null ? impact.total.toLocaleString("en-IN") : "—",
+              label: "Issues Logged"
+            },
+            {
+              value: impact.resolved !== null ? impact.resolved.toLocaleString("en-IN") : "—",
+              label: "Issues Resolved"
+            },
+            {
+              value: impact.active !== null ? impact.active.toLocaleString("en-IN") : "—",
+              label: "Active In Progress"
+            },
+            {
+              value: impact.resolutionRate !== null ? impact.resolutionRate : "—",
+              label: "Resolution Rate"
+            }
           ].map((s) => (
             <div key={s.label} className="sa-card p-6 text-center">
               <div className="text-3xl font-extrabold text-green-700">
