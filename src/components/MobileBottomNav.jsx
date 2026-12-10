@@ -13,7 +13,9 @@ const HIDDEN_PREFIXES = [
 
 export default function MobileBottomNav() {
   const location = useLocation();
-  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(() =>
+    typeof window !== "undefined" ? window.__pwaInstallPrompt || null : null
+  );
   const [dismissedInstall, setDismissedInstall] = useState(() => {
     try {
       return sessionStorage.getItem("pwaInstallDismissed") === "true";
@@ -25,9 +27,13 @@ export default function MobileBottomNav() {
   useEffect(() => {
     const onBeforeInstall = (e) => {
       e.preventDefault();
+      window.__pwaInstallPrompt = e;
       setInstallPrompt(e);
     };
-    const onAppInstalled = () => setInstallPrompt(null);
+    const onAppInstalled = () => {
+      window.__pwaInstallPrompt = null;
+      setInstallPrompt(null);
+    };
 
     window.addEventListener("beforeinstallprompt", onBeforeInstall);
     window.addEventListener("appinstalled", onAppInstalled);
