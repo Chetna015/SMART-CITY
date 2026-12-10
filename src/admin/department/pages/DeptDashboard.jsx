@@ -304,17 +304,6 @@ export default function DeptDashboard() {
         <section className="sa-card p-6">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
             <div className="space-y-3 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[11px] font-bold tracking-wider text-green-700 bg-green-50 px-2.5 py-1 border border-green-200 uppercase">
-                  Department Dashboard
-                </span>
-                {deptUser?.name && (
-                  <span className="text-[11px] font-semibold bg-gray-100 text-gray-700 px-2.5 py-1 border border-gray-200">
-                    Signed in as {deptUser.name}
-                  </span>
-                )}
-              </div>
-
               <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 flex items-center gap-3">
                 <Building2 size={26} className="text-green-700 shrink-0" />
                 <span className="truncate">{departmentTitle}</span>
