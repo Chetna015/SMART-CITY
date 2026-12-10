@@ -179,7 +179,7 @@ export default function ResolutionProofPanel({
         {Number.isFinite(issueLat) && Number.isFinite(issueLng)
           ? `(${issueLat.toFixed(5)}, ${issueLng.toFixed(5)}, within ${MAX_GEO_METERS}m)`
           : ""}
-        {" "}and AI Vision verifies it matches the same site &amp; issue.
+        {" "}and the photo is verified to match the same site &amp; issue.
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
@@ -265,7 +265,7 @@ export default function ResolutionProofPanel({
               )}
               {verifyResult?.exifMatched && (
                 <p className="text-[10px] text-green-700 font-semibold">
-                  ✓ Embedded photo EXIF GPS also matched complaint site
+                  ✓ Photo location data matched complaint site
                 </p>
               )}
             </>
@@ -283,7 +283,7 @@ export default function ResolutionProofPanel({
 
       {verifyResult?.verified && verifyResult.visualFindings && (
         <div className="p-2.5 bg-green-50 border border-green-300 text-green-900 text-xs">
-          <strong>AI Site Audit:</strong> {verifyResult.visualFindings} — {verifyResult.message}
+          <strong>Verification:</strong> {verifyResult.visualFindings} — {verifyResult.message}
         </div>
       )}
 
@@ -294,7 +294,7 @@ export default function ResolutionProofPanel({
             <p>{activeError}</p>
             {verifyResult?.visualFindings && !verifyResult?.verified && (
               <p className="text-[11px] text-red-700 mt-1">
-                <strong>AI Inspection:</strong> {verifyResult.visualFindings}
+                <strong>Details:</strong> {verifyResult.visualFindings}
               </p>
             )}
           </div>

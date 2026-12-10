@@ -1,3 +1,5 @@
+@import "tailwindcss";
+
 :root{
   --primary-blue: #16a34a; /* updated to green (Tailwind green-600) per request */
   --text: #1a1a1a;
@@ -9,10 +11,9 @@
   --danger: #dc3545;
 }
 
-@import "tailwindcss";
-
 html,body,#root{
   height:100%;
+  overflow-x: hidden;
 }
 
 body{
@@ -20,6 +21,7 @@ body{
   background: var(--background);
   color: var(--text);
   font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  -webkit-tap-highlight-color: transparent;
 }
 
 /* Remove all border-radius used via utility classes */
@@ -59,80 +61,95 @@ body{
 }
 
 /* Utilities for consistent spacing and card look */
-.sa-card{
-  background: var(--white);
-  border: 1px solid var(--border);
-  padding: 1rem;
-}
+@layer components {
+  .sa-card{
+    background: var(--white);
+    border: 1px solid var(--border);
+    padding: 1rem;
+  }
 
-.sa-btn{
-  background: var(--primary-blue);
-  color: white;
-  padding: 0.625rem 1rem;
-  border: 1px solid var(--primary-blue);
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-}
+  .sa-btn{
+    background: var(--primary-blue);
+    color: white;
+    padding: 0.625rem 1rem;
+    border: 1px solid var(--primary-blue);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
 
-.sa-btn.secondary{
-  background: white;
-  color: var(--primary-blue);
-  border: 1px solid var(--primary-blue);
-}
+  .sa-btn.secondary{
+    background: white;
+    color: var(--primary-blue);
+    border: 1px solid var(--primary-blue);
+  }
 
-.sa-input{
-  width:100%;
-  padding:0.75rem;
-  border:1px solid var(--border);
-  outline:none;
-  background:white;
-}
+  .sa-input{
+    width:100%;
+    padding:0.75rem;
+    border:1px solid var(--border);
+    outline:none;
+    background:white;
+  }
 
-.container-padding{
-  padding-left:2rem;
-  padding-right:2rem;
-}
+  .container-padding{
+    padding-left:1rem;
+    padding-right:1rem;
+  }
 
-/* Standardize table look */
-.sa-table th, .sa-table td{
-  padding:0.75rem 0.5rem;
-  border-bottom:1px solid var(--border);
-  color:var(--text);
-}
+  @media (min-width: 640px) {
+    .container-padding{
+      padding-left:2rem;
+      padding-right:2rem;
+    }
+  }
 
-/* Progress bar without rounded corners */
-.sa-progress-outer{
-  width:10rem;
-  height:0.6rem;
-  background:#e9ecef;
-  overflow:hidden;
-}
-.sa-progress-inner{
-  height:100%;
-}
+  @media (max-width: 639px) {
+    .sa-input, input, select, textarea {
+      font-size: 16px;
+    }
+  }
 
-/* Fix link/active look in sidebar */
-.sa-nav-item{
-  display:flex;
-  align-items:center;
-  gap:0.75rem;
-  padding:0.5rem 0.75rem;
-  color:var(--soft-text);
-}
-.sa-nav-item.active{
-  background: rgba(22,163,74,0.06);
-  color:var(--primary-blue);
-}
+  /* Standardize table look */
+  .sa-table th, .sa-table td{
+    padding:0.75rem 0.5rem;
+    border-bottom:1px solid var(--border);
+    color:var(--text);
+  }
 
-/* Navbar fixed spacing for content */
-.main-with-navbar{
-  padding-top:4rem; /* matches navbar height */
-}
+  /* Progress bar without rounded corners */
+  .sa-progress-outer{
+    width:10rem;
+    height:0.6rem;
+    background:#e9ecef;
+    overflow:hidden;
+  }
+  .sa-progress-inner{
+    height:100%;
+  }
 
-/* Ensure images/icons are square */
-.square-avatar{ width:40px; height:40px; object-fit:cover }
+  /* Fix link/active look in sidebar */
+  .sa-nav-item{
+    display:flex;
+    align-items:center;
+    gap:0.75rem;
+    padding:0.5rem 0.75rem;
+    color:var(--soft-text);
+  }
+  .sa-nav-item.active{
+    background: rgba(22,163,74,0.06);
+    color:var(--primary-blue);
+  }
+
+  /* Navbar fixed spacing for content */
+  .main-with-navbar{
+    padding-top:4rem; /* matches navbar height */
+  }
+
+  /* Ensure images/icons are square */
+  .square-avatar{ width:40px; height:40px; object-fit:cover }
+}
 
 /* Ensure no unexpected outline rounding from browsers */
 *{border-radius:0}

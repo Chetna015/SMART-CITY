@@ -51,13 +51,10 @@ export default function SuperAdminDepartments() {
 
   return (
     <SuperAdminLayout>
-      <div className="p-6 sm:p-10 space-y-6">
+      <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-200 gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Municipal Departments</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Configure city departments, responsible heads, jurisdiction zones, and response SLAs.
-            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Municipal Departments</h1>
           </div>
 
           <button
@@ -85,7 +82,7 @@ export default function SuperAdminDepartments() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Department Head</label>
                   <input
@@ -110,7 +107,7 @@ export default function SuperAdminDepartments() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Contact Phone</label>
                   <input

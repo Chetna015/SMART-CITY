@@ -28,7 +28,7 @@ export default function SuperAdminLogin() {
         setError(res.message || "Invalid credentials. Please try again.");
       }
     } catch {
-      setError("Network error: Unable to reach authentication server.");
+      setError("Unable to sign in right now. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -50,9 +50,6 @@ export default function SuperAdminLogin() {
           <h2 className="text-2xl font-extrabold text-gray-900 mt-2">
             Super Administrator Login
           </h2>
-          <p className="text-xs text-gray-500 mt-1">
-            Access city-wide telemetry, department routing, and analytics.
-          </p>
         </div>
 
         {error && (
@@ -67,7 +64,7 @@ export default function SuperAdminLogin() {
               Admin Email
             </label>
             <div className="relative">
-              <Mail className="absolute left-3 top-3 text-gray-400" size={16} />
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
               <input
                 className="sa-input pl-10 text-sm"
                 type="email"
@@ -84,7 +81,7 @@ export default function SuperAdminLogin() {
               Secret Password
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-3 text-gray-400" size={16} />
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
               <input
                 className="sa-input pl-10 text-sm"
                 type="password"

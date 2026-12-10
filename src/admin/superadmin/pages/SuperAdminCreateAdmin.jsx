@@ -62,20 +62,17 @@ export default function SuperAdminCreateAdmin() {
       } else {
         alert(res.message || "Failed to create admin");
       }
-    } catch (err) {
-      alert("Error contacting server");
+    } catch {
+      alert("Unable to create admin right now. Please try again.");
     }
   };
 
   return (
     <SuperAdminLayout>
-      <div className="p-6 sm:p-10 space-y-6">
+      <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-200 gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-gray-900">Department Administrators</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Provision departmental staff credentials, assign administrative roles, and manage zone access.
-            </p>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Department Administrators</h1>
           </div>
 
           <button
@@ -103,7 +100,7 @@ export default function SuperAdminCreateAdmin() {
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Full Name</label>
                 <div className="relative">
-                  <UserPlus className="absolute left-3 top-3 text-gray-400" size={16} />
+                  <UserPlus className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
                   <input
                     type="text"
                     name="name"
@@ -120,7 +117,7 @@ export default function SuperAdminCreateAdmin() {
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Official Email</label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-3 text-gray-400" size={16} />
+                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
                     <input
                       type="email"
                       name="email"
@@ -136,7 +133,7 @@ export default function SuperAdminCreateAdmin() {
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Phone Number</label>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-3 text-gray-400" size={16} />
+                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
                     <input
                       type="tel"
                       name="phone"
@@ -154,7 +151,7 @@ export default function SuperAdminCreateAdmin() {
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Assign Department</label>
                   <div className="relative">
-                    <Building className="absolute left-3 top-3 text-gray-400" size={16} />
+                    <Building className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
                     <select
                       name="department"
                       required
@@ -173,7 +170,7 @@ export default function SuperAdminCreateAdmin() {
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Initial Password</label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-3 text-gray-400" size={16} />
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
                     <input
                       type="password"
                       name="password"
@@ -206,8 +203,31 @@ export default function SuperAdminCreateAdmin() {
           </div>
         )}
 
-        {/* ADMINS TABLE */}
-        <div className="sa-card p-0 overflow-x-auto">
+        {/* MOBILE ADMINS LIST */}
+        <div className="md:hidden space-y-3">
+          {loading ? (
+            <div className="sa-card p-6 text-center text-sm text-gray-400">Loading administrators...</div>
+          ) : admins.length === 0 ? (
+            <div className="sa-card p-6 text-center text-sm text-gray-400">No administrators provisioned yet.</div>
+          ) : (
+            admins.map((adm) => (
+              <div key={`m-${adm.id}`} className="sa-card p-4 space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-gray-900 text-sm">{adm.name}</span>
+                  <span className={`text-[10px] font-bold px-2 py-0.5 uppercase ${adm.role === 'superadmin' ? 'bg-purple-100 text-purple-800' : 'bg-green-100 text-green-800'}`}>
+                    {adm.role}
+                  </span>
+                </div>
+                <p className="text-xs font-medium text-gray-700">{adm.department || "City Authority"}</p>
+                <p className="text-xs text-gray-500 break-all">{adm.email}</p>
+                {adm.phone && <p className="text-xs text-gray-500">{adm.phone}</p>}
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* ADMINS TABLE (DESKTOP) */}
+        <div className="hidden md:block sa-card p-0 overflow-x-auto">
           <table className="w-full sa-table text-left">
             <thead>
               <tr className="bg-gray-50 text-gray-600 font-semibold text-xs uppercase tracking-wider">

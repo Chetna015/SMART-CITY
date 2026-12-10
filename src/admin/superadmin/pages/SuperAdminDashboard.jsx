@@ -72,26 +72,24 @@ export default function SuperAdminDashboard() {
 
   return (
     <SuperAdminLayout>
-      <div className="p-6 sm:p-8 space-y-8">
+      <div className="space-y-6 sm:space-y-8">
         {/* HEADER */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200">
           <div>
             <span className="text-xs font-bold text-green-700 bg-green-50 px-2.5 py-1 border border-green-200 uppercase">
               Varanasi Smart City Authority
             </span>
-            <h1 className="text-3xl font-bold text-gray-900 mt-2">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mt-2">
               City-Wide Command Center & Analytics
             </h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Multi-department real-time civic intelligence, automated triage, and live GIS mapping.
-            </p>
           </div>
 
           <button
             onClick={loadData}
+            disabled={loading}
             className="sa-btn px-4 py-2 text-sm font-semibold flex items-center gap-2 self-start sm:self-auto"
           >
-            <RefreshCw size={16} /> Refresh Live Metrics
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} /> Refresh Live Metrics
           </button>
         </div>
 
@@ -101,7 +99,6 @@ export default function SuperAdminDashboard() {
             <div key={i} className="sa-card p-5">
               <span className="text-xs text-gray-500 font-medium block">{s.label}</span>
               <h2 className="text-3xl font-extrabold text-green-700 mt-2">{s.value}</h2>
-              <span className="text-[10px] text-gray-400 mt-1 block">Live Database Telemetry</span>
             </div>
           ))}
         </div>
@@ -111,24 +108,21 @@ export default function SuperAdminDashboard() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-2">
             <div>
               <h2 className="text-xl font-bold text-gray-900 flex items-center gap-2">
-                <MapPin className="text-green-700" size={20} /> City-Wide Civic GIS Hotspot Map
+                <MapPin className="text-green-700" size={20} /> City-Wide Issue Map
               </h2>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Plotting live issues with geolocation, AI category tagging, and urgency heat levels.
-              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-gray-600">
               <span className="flex items-center gap-1.5">
-                <span className="w-3 h-3 bg-red-500 inline-block"></span> Distinct Colors = Individual Complaints
+                <span className="w-3 h-3 bg-red-500 inline-block"></span> Individual Reports
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-700 text-white">N</span> Cluster Count at Same Spot
+                <span className="px-1.5 py-0.5 text-[10px] font-bold bg-red-700 text-white">N</span> Multiple Reports at Same Spot
               </span>
             </div>
           </div>
 
-          <HotspotClusterMap issues={issues} heightClass="h-[380px]" showDepartment />
+          <HotspotClusterMap issues={issues} heightClass="h-[280px] sm:h-[380px]" showDepartment />
         </div>
 
         {/* CHARTS ROW (RECHARTS) */}

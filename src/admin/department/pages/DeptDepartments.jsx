@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MapPin, Phone, Mail, Building2, Clock, UserCheck, ArrowRight } from "lucide-react";
 import DeptAdminLayout from "../components/DeptAdminLayout";
-import { getDepartments, getDepartmentPath } from "../../../services/api";
+import { getDepartments } from "../../../services/api";
 
 export default function DeptDepartments() {
   const navigate = useNavigate();
@@ -39,21 +39,18 @@ export default function DeptDepartments() {
 
   return (
     <DeptAdminLayout>
-      <div className="p-6 sm:p-8 space-y-6">
+      <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-200 gap-4">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">My Assigned Department</h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Department admins can access and manage only their assigned municipal department.
-            </p>
           </div>
 
           {department && (
             <Link
-              to={getDepartmentPath(department)}
+              to="/dept/dashboard"
               className="sa-btn px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5 self-start sm:self-auto"
             >
-              Open Department Page <ArrowRight size={14} />
+              Open Dashboard <ArrowRight size={14} />
             </Link>
           )}
         </div>

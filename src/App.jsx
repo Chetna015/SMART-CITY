@@ -28,6 +28,7 @@ import DeptDepartments from "./admin/department/pages/DeptDepartments";
 import DeptReports from "./admin/department/pages/DeptReports";
 import DeptSettings from "./admin/department/pages/DeptSettings";
 import DeptLogin from "./admin/department/pages/DeptLogin";
+import MobileBottomNav from "./components/MobileBottomNav";
 
 import "./styles/globals.css"; // Tailwind global CSS
 
@@ -153,6 +154,7 @@ export default function App() {
           }
         />
       </Routes>
+      <MobileBottomNav />
     </Router>
   );
 }

@@ -92,7 +92,7 @@ export default function LoginCitizen() {
       navigate(redirectTo);
     } catch (err) {
       console.warn("Backend auth error:", err);
-      alert("Network error contacting authentication server.");
+      alert("Unable to sign in right now. Please try again.");
     } finally {
       setLoading(false);
     }

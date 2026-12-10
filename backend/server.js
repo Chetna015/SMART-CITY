@@ -5,7 +5,6 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { db, initDatabase } from './db.js';
 import { analyzeCivicReport, verifyResolutionEvidence, getAIProviderStatus, CATEGORY_RULES } from './ai_engine.js';
 import { extractExifGps } from './exif_gps.js';
 import { supabase } from './supabase.js';
@@ -22,9 +21,6 @@ const uploadsDir = path.resolve(__dirname, '..', 'uploads');
 if (!fs.existsSync(uploadsDir)) {
   fs.mkdirSync(uploadsDir, { recursive: true });
 }
-
-// Initialize database schema and seeds
-initDatabase();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -113,25 +109,39 @@ function generateTrackingId() {
   return `ECO-${year}-${suffix}`;
 }
 
-function resolveDepartmentForCategory(category) {
+async function resolveDepartmentForCategory(category) {
   const normalized = String(category || '').trim().toLowerCase();
-  const deptRow = db
-    .prepare('SELECT id, name, category_key FROM departments WHERE LOWER(category_key) = ? LIMIT 1')
-    .get(normalized);
-  if (deptRow) {
-    return { department_id: deptRow.id, department_name: deptRow.name };
+  try {
+    const { data } = await supabase
+      .from('departments')
+      .select('id, name, category_key')
+      .ilike('category_key', normalized)
+      .limit(1)
+      .maybeSingle();
+    if (data) {
+      return { department_id: data.id, department_name: data.name };
+    }
+  } catch {
+    // Fall back to static CATEGORY_RULES below
   }
   const rule = CATEGORY_RULES.find((r) => r.category === normalized) || CATEGORY_RULES[0];
   return { department_id: rule.department_id, department_name: rule.name };
 }
 
-function getDepartmentCategories(departmentId) {
+async function getDepartmentCategories(departmentId) {
   const idNum = Number(departmentId);
   if (!Number.isFinite(idNum)) return [];
   const cats = new Set();
-  const deptRows = db.prepare('SELECT category_key FROM departments WHERE id = ?').all(idNum);
-  for (const row of deptRows) {
-    if (row.category_key) cats.add(row.category_key.toLowerCase());
+  try {
+    const { data: deptRows } = await supabase
+      .from('departments')
+      .select('category_key')
+      .eq('id', idNum);
+    for (const row of deptRows || []) {
+      if (row.category_key) cats.add(row.category_key.toLowerCase());
+    }
+  } catch {
+    // Fall back to static rules
   }
   for (const rule of CATEGORY_RULES) {
     if (rule.department_id === idNum) cats.add(rule.category);
@@ -139,105 +149,38 @@ function getDepartmentCategories(departmentId) {
   return Array.from(cats);
 }
 
-function getLocalMetadataMap(trackingIds) {
+async function getDepartmentsByCategoryMap() {
   const map = new Map();
-  if (!trackingIds || trackingIds.length === 0) return map;
-  const placeholders = trackingIds.map(() => '?').join(', ');
-  const rows = db
-    .prepare(`SELECT * FROM issues WHERE tracking_id IN (${placeholders})`)
-    .all(...trackingIds);
-  for (const row of rows) {
-    map.set(row.tracking_id, row);
+  try {
+    const { data } = await supabase
+      .from('departments')
+      .select('id, name, category_key');
+    for (const row of data || []) {
+      if (row.category_key) {
+        map.set(String(row.category_key).trim().toLowerCase(), row);
+      }
+    }
+  } catch {
+    // Fallback to CATEGORY_RULES in enrichComplaint
   }
   return map;
 }
 
-function ensureLocalIssueMetadata(complaint, extra = {}) {
-  const existing = db
-    .prepare('SELECT * FROM issues WHERE tracking_id = ?')
-    .get(complaint.tracking_id);
-
-  const dept = resolveDepartmentForCategory(complaint.category);
-  const departmentId = extra.department_id ?? existing?.department_id ?? dept.department_id;
-  const departmentName = extra.department_name ?? existing?.department_name ?? dept.department_name;
-
-  if (existing) {
-    const updates = [];
-    const params = [];
-    const fields = {
-      status: complaint.status,
-      updated_at: complaint.updated_at || new Date().toISOString(),
-      assigned_staff: extra.assigned_staff,
-      rejection_reason: extra.rejection_reason,
-      resolution_remarks: extra.resolution_remarks,
-      resolution_image_url: extra.resolution_image_url,
-      resolution_lat: extra.resolution_lat,
-      resolution_lng: extra.resolution_lng,
-      resolution_ai_verification: extra.resolution_ai_verification,
-      department_id: departmentId,
-      department_name: departmentName
-    };
-    for (const [key, val] of Object.entries(fields)) {
-      if (val !== undefined) {
-        updates.push(`${key} = ?`);
-        params.push(val);
-      }
-    }
-    if (updates.length > 0) {
-      params.push(existing.id);
-      db.prepare(`UPDATE issues SET ${updates.join(', ')} WHERE id = ?`).run(...params);
-    }
-    return db.prepare('SELECT * FROM issues WHERE id = ?').get(existing.id);
-  }
-
-  const info = db.prepare(`
-    INSERT INTO issues (
-      tracking_id, title, description, category, priority, status,
-      lat, lng, area, landmark, location_address, image_url, image_urls, audio_url,
-      ai_confidence, ai_tags, ai_analysis, reporter_name, reporter_phone,
-      department_id, department_name, assigned_staff, rejection_reason, resolution_remarks,
-      created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    complaint.tracking_id,
-    complaint.title,
-    complaint.description || '',
-    complaint.category || 'garbage',
-    complaint.priority || 'Medium',
-    complaint.status || 'pending',
-    extra.lat ?? DEFAULT_LAT,
-    extra.lng ?? DEFAULT_LNG,
-    complaint.area || 'Local Ward',
-    complaint.landmark || 'Near Location',
-    extra.location_address || `${complaint.area || ''}, ${complaint.landmark || ''}`.replace(/^,\s*|,\s*$/g, ''),
-    complaint.image_url || null,
-    JSON.stringify(parseImageUrls(extra.image_urls, complaint.image_url || null)),
-    extra.audio_url || null,
-    extra.ai_confidence ?? 0.9,
-    extra.ai_tags ? JSON.stringify(extra.ai_tags) : '[]',
-    extra.ai_analysis || null,
-    complaint.reporter_name || 'Citizen',
-    complaint.reporter_phone || '',
-    departmentId,
-    departmentName,
-    extra.assigned_staff ?? null,
-    extra.rejection_reason ?? null,
-    extra.resolution_remarks ?? null,
-    complaint.created_at || new Date().toISOString(),
-    complaint.updated_at || new Date().toISOString()
-  );
-
-  return db.prepare('SELECT * FROM issues WHERE id = ?').get(Number(info.lastInsertRowid));
-}
-
-function getClusterSiblingsMap() {
+async function getClusterSiblingsMap() {
   const map = new Map();
-  const rows = db
-    .prepare('SELECT tracking_id, cluster_id FROM issues WHERE cluster_id IS NOT NULL ORDER BY id ASC')
-    .all();
-  for (const r of rows) {
-    if (!map.has(r.cluster_id)) map.set(r.cluster_id, []);
-    map.get(r.cluster_id).push(r.tracking_id);
+  try {
+    const { data: rows } = await supabase
+      .from('complaints')
+      .select('tracking_id, cluster_id')
+      .not('cluster_id', 'is', null)
+      .order('id', { ascending: true });
+    for (const r of rows || []) {
+      if (!r.cluster_id) continue;
+      if (!map.has(r.cluster_id)) map.set(r.cluster_id, []);
+      map.get(r.cluster_id).push(r.tracking_id);
+    }
+  } catch {
+    // Ignore cluster lookup failure
   }
   return map;
 }
@@ -280,53 +223,37 @@ function isSameProblemSamePlace(a, b) {
 }
 
 async function syncIssueClusters({ newIssueId = null } = {}) {
-  let supaActiveSet = null;
-  try {
-    const { data: supaRows, error } = await supabase
-      .from('complaints')
-      .select('tracking_id, status');
-    if (!error && Array.isArray(supaRows)) {
-      supaActiveSet = new Set(
-        supaRows
-          .filter((r) => !['resolved', 'rejected'].includes(String(r.status || '').toLowerCase()))
-          .map((r) => r.tracking_id)
-      );
-    }
-  } catch {
-    supaActiveSet = null;
+  const { data: allRows, error } = await supabase
+    .from('complaints')
+    .select('*')
+    .order('id', { ascending: true });
+
+  if (error || !Array.isArray(allRows)) {
+    console.warn('Cluster sync skipped:', error?.message || 'Unable to fetch complaints');
+    return;
   }
 
-  const allLocalActiveRows = db
-    .prepare("SELECT * FROM issues WHERE LOWER(status) NOT IN ('resolved', 'rejected') ORDER BY id ASC")
-    .all();
-
-  const activeRows = supaActiveSet
-    ? allLocalActiveRows.filter((row) => supaActiveSet.has(row.tracking_id))
-    : allLocalActiveRows;
-
-  // Clear cluster assignment on closed or non-Supabase-active issues
-  const activeIds = new Set(activeRows.map((r) => r.id));
-  const resetClusterStmt = db.prepare(
-    'UPDATE issues SET cluster_id = NULL, cluster_count = 1, is_cluster_lead = 0 WHERE id = ?'
+  const closedRows = allRows.filter((r) =>
+    ['resolved', 'rejected'].includes(String(r.status || '').toLowerCase())
   );
-  for (const row of allLocalActiveRows) {
-    if (!activeIds.has(row.id) && (row.cluster_id !== null || row.cluster_count !== 1 || row.is_cluster_lead !== 0)) {
-      resetClusterStmt.run(row.id);
-    }
+  const closedResetIds = closedRows
+    .filter((r) => r.cluster_id !== null || (r.cluster_count ?? 1) !== 1 || Boolean(r.is_cluster_lead))
+    .map((r) => r.id);
+
+  if (closedResetIds.length > 0) {
+    await supabase
+      .from('complaints')
+      .update({ cluster_id: null, cluster_count: 1, is_cluster_lead: false })
+      .in('id', closedResetIds);
   }
-  db.prepare(
-    "UPDATE issues SET cluster_id = NULL, cluster_count = 1, is_cluster_lead = 0 WHERE LOWER(status) IN ('resolved', 'rejected') AND (cluster_id IS NOT NULL OR cluster_count != 1 OR is_cluster_lead != 0)"
-  ).run();
+
+  const activeRows = allRows.filter(
+    (r) => !['resolved', 'rejected'].includes(String(r.status || '').toLowerCase())
+  );
 
   const visited = new Set();
-  const clustersToEscalateSupabase = [];
+  const pendingUpdates = [];
   let newIssueClusterInfo = null;
-
-  const updateClusterStmt = db.prepare(`
-    UPDATE issues
-    SET cluster_id = ?, cluster_count = ?, is_cluster_lead = ?, priority = ?, priority_escalated = ?
-    WHERE id = ?
-  `);
 
   for (let i = 0; i < activeRows.length; i++) {
     if (visited.has(activeRows[i].id)) continue;
@@ -356,14 +283,27 @@ async function syncIssueClusters({ newIssueId = null } = {}) {
 
       for (let idx = 0; idx < component.length; idx++) {
         const row = component[idx];
-        const isLead = idx === 0 ? 1 : 0;
+        const isLead = idx === 0;
         const alreadyHigh = String(row.priority || '').toLowerCase() === 'high';
-        const escalated = alreadyHigh ? (row.priority_escalated ? 1 : 0) : 1;
+        const escalated = alreadyHigh ? Boolean(row.priority_escalated) : true;
 
-        updateClusterStmt.run(clusterId, count, isLead, 'High', escalated, row.id);
-
-        if (!alreadyHigh) {
-          clustersToEscalateSupabase.push(row.tracking_id);
+        if (
+          row.cluster_id !== clusterId ||
+          (row.cluster_count ?? 1) !== count ||
+          Boolean(row.is_cluster_lead) !== isLead ||
+          row.priority !== 'High' ||
+          Boolean(row.priority_escalated) !== escalated
+        ) {
+          pendingUpdates.push({
+            id: row.id,
+            patch: {
+              cluster_id: clusterId,
+              cluster_count: count,
+              is_cluster_lead: isLead,
+              priority: 'High',
+              priority_escalated: escalated
+            }
+          });
         }
 
         if (newIssueId && row.id === newIssueId) {
@@ -371,87 +311,95 @@ async function syncIssueClusters({ newIssueId = null } = {}) {
             cluster_id: clusterId,
             cluster_count: count,
             lead_tracking_id: lead.tracking_id,
-            is_cluster_lead: Boolean(isLead),
+            lead_id: lead.id,
+            tracking_id: row.tracking_id,
+            is_cluster_lead: isLead,
             department_id: row.department_id
           };
         }
       }
     } else {
       const single = component[0];
-      updateClusterStmt.run(null, 1, 0, single.priority || 'Medium', single.priority_escalated || 0, single.id);
+      if (single.cluster_id !== null || (single.cluster_count ?? 1) !== 1 || Boolean(single.is_cluster_lead)) {
+        pendingUpdates.push({
+          id: single.id,
+          patch: {
+            cluster_id: null,
+            cluster_count: 1,
+            is_cluster_lead: false
+          }
+        });
+      }
     }
   }
 
-  if (clustersToEscalateSupabase.length > 0) {
-    try {
-      await supabase
-        .from('complaints')
-        .update({ priority: 'High' })
-        .in('tracking_id', clustersToEscalateSupabase);
-    } catch (err) {
-      console.warn('Supabase cluster priority sync warning:', err.message);
-    }
+  if (pendingUpdates.length > 0) {
+    await Promise.all(
+      pendingUpdates.map((item) =>
+        supabase.from('complaints').update(item.patch).eq('id', item.id)
+      )
+    );
   }
 
   if (newIssueId && newIssueClusterInfo) {
-    const { cluster_id, cluster_count, lead_tracking_id, department_id } = newIssueClusterInfo;
-    db.prepare(`
-      INSERT INTO activity_logs (issue_id, action, actor, notes)
-      VALUES (?, 'Clustered & Prioritized', 'Eco-Saathi Geo-Cluster Engine', ?)
-    `).run(
-      newIssueId,
-      `Grouped into ${cluster_id} (${cluster_count} reports for the same issue within ${CLUSTER_RADIUS_METERS}m). Ticket ${lead_tracking_id} prioritized to HIGH.`
-    );
+    const { cluster_id, cluster_count, lead_tracking_id, tracking_id, department_id } = newIssueClusterInfo;
+    await supabase.from('activity_logs').insert([{
+      complaint_id: newIssueId,
+      tracking_id: tracking_id || lead_tracking_id,
+      action: 'Clustered & Prioritized',
+      actor: 'Eco-Saathi Geo-Cluster Engine',
+      notes: `Grouped into ${cluster_id} (${cluster_count} reports for the same issue within ${CLUSTER_RADIUS_METERS}m). Ticket ${lead_tracking_id} prioritized to HIGH.`
+    }]);
 
     if (department_id) {
-      db.prepare(`
-        INSERT INTO notifications (user_phone, role, issue_id, title, message, type)
-        VALUES (?, 'dept_admin', ?, ?, ?, 'urgent')
-      `).run(
-        String(department_id),
-        newIssueId,
-        `Cluster Hotspot Alert (${cluster_count} Reports)`,
-        `Multiple reports received at the same location (${cluster_id}). Lead ticket ${lead_tracking_id} escalated to HIGH priority.`
-      );
+      await supabase.from('notifications').insert([{
+        user_phone: String(department_id),
+        role: 'dept_admin',
+        complaint_id: newIssueId,
+        title: `Cluster Hotspot Alert (${cluster_count} Reports)`,
+        message: `Multiple reports received at the same location (${cluster_id}). Lead ticket ${lead_tracking_id} escalated to HIGH priority.`,
+        type: 'urgent'
+      }]);
     }
   }
 }
 
-function enrichComplaint(complaint, metaMap = null, siblingsMap = null) {
-  const meta = metaMap ? metaMap.get(complaint.tracking_id) : db.prepare('SELECT * FROM issues WHERE tracking_id = ?').get(complaint.tracking_id);
-  const dept = resolveDepartmentForCategory(complaint.category);
-  const primaryImageUrl = complaint.image_url || meta?.image_url || null;
-  const imageUrls = parseImageUrls(complaint.image_urls ?? meta?.image_urls, primaryImageUrl);
-  const clusterId = meta?.cluster_id || null;
-  const clusterCount = meta?.cluster_count || 1;
-  const resolvedSiblingsMap = siblingsMap || (clusterId ? getClusterSiblingsMap() : null);
-  const clusterTicketIds = clusterId && resolvedSiblingsMap ? (resolvedSiblingsMap.get(clusterId) || []) : [];
+function enrichComplaint(complaint, siblingsMap = null, deptByCat = null) {
+  const catKey = String(complaint.category || '').trim().toLowerCase();
+  const mappedDept = deptByCat ? deptByCat.get(catKey) : null;
+  const rule = CATEGORY_RULES.find((r) => r.category === catKey) || CATEGORY_RULES[0];
+
+  const primaryImageUrl = complaint.image_url || null;
+  const imageUrls = parseImageUrls(complaint.image_urls, primaryImageUrl);
+  const clusterId = complaint.cluster_id || null;
+  const clusterCount = complaint.cluster_count || 1;
+  const clusterTicketIds = clusterId && siblingsMap ? (siblingsMap.get(clusterId) || []) : [];
 
   return {
     ...complaint,
-    priority: meta?.priority || complaint.priority,
+    priority: complaint.priority || 'Medium',
     image_url: primaryImageUrl || imageUrls[0] || '',
     image_urls: imageUrls,
-    lat: complaint.lat ?? meta?.lat ?? DEFAULT_LAT,
-    lng: complaint.lng ?? meta?.lng ?? DEFAULT_LNG,
-    location_address: complaint.location_address || meta?.location_address || [complaint.area, complaint.landmark].filter(Boolean).join(', '),
-    audio_url: complaint.audio_url ?? meta?.audio_url ?? null,
-    ai_confidence: complaint.ai_confidence ?? meta?.ai_confidence ?? null,
-    ai_tags: complaint.ai_tags ?? meta?.ai_tags ?? null,
-    ai_analysis: complaint.ai_analysis ?? meta?.ai_analysis ?? null,
-    department_id: complaint.department_id ?? meta?.department_id ?? dept.department_id,
-    department_name: complaint.department_name || meta?.department_name || dept.department_name,
-    assigned_staff: complaint.assigned_staff ?? meta?.assigned_staff ?? null,
-    rejection_reason: complaint.rejection_reason ?? meta?.rejection_reason ?? null,
-    resolution_remarks: complaint.resolution_remarks ?? meta?.resolution_remarks ?? null,
-    resolution_image_url: complaint.resolution_image_url ?? meta?.resolution_image_url ?? null,
-    resolution_lat: complaint.resolution_lat ?? meta?.resolution_lat ?? null,
-    resolution_lng: complaint.resolution_lng ?? meta?.resolution_lng ?? null,
-    resolution_ai_verification: complaint.resolution_ai_verification ?? meta?.resolution_ai_verification ?? null,
+    lat: complaint.lat ?? DEFAULT_LAT,
+    lng: complaint.lng ?? DEFAULT_LNG,
+    location_address: complaint.location_address || [complaint.area, complaint.landmark].filter(Boolean).join(', '),
+    audio_url: complaint.audio_url ?? null,
+    ai_confidence: complaint.ai_confidence ?? null,
+    ai_tags: complaint.ai_tags ?? [],
+    ai_analysis: complaint.ai_analysis ?? null,
+    department_id: complaint.department_id ?? mappedDept?.id ?? rule.department_id,
+    department_name: complaint.department_name || mappedDept?.name || rule.name,
+    assigned_staff: complaint.assigned_staff ?? null,
+    rejection_reason: complaint.rejection_reason ?? null,
+    resolution_remarks: complaint.resolution_remarks ?? null,
+    resolution_image_url: complaint.resolution_image_url ?? null,
+    resolution_lat: complaint.resolution_lat ?? null,
+    resolution_lng: complaint.resolution_lng ?? null,
+    resolution_ai_verification: complaint.resolution_ai_verification ?? null,
     cluster_id: clusterId,
     cluster_count: clusterCount,
-    is_cluster_lead: Boolean(meta?.is_cluster_lead),
-    priority_escalated: Boolean(meta?.priority_escalated),
+    is_cluster_lead: Boolean(complaint.is_cluster_lead),
+    priority_escalated: Boolean(complaint.priority_escalated),
     cluster_ticket_ids: clusterTicketIds
   };
 }
@@ -493,7 +441,7 @@ function computeMonthlySeries(rows) {
 
 // Health check
 app.get('/api/health', (req, res) => {
-  res.json({ status: 'ok', service: 'Eco-Saathi Civic Engine', time: new Date().toISOString() });
+  res.json({ status: 'ok', service: 'Eco-Saathi Civic Engine', database: 'Supabase (Primary Only)', time: new Date().toISOString() });
 });
 
 // AI provider capability status
@@ -804,8 +752,9 @@ app.post('/report', uploadFields, async (req, res) => {
     const category = aiResult.category;
     // User can manually set urgency or accept AI priority
     const priority = userUrgency || aiResult.priority;
-    const department_id = aiResult.routing.department_id;
-    const department_name = aiResult.routing.department_name;
+    const resolvedDept = await resolveDepartmentForCategory(category);
+    const department_id = aiResult.routing.department_id ?? resolvedDept.department_id;
+    const department_name = aiResult.routing.department_name || resolvedDept.department_name;
 
     const rawLat = Number.parseFloat(lat);
     const rawLng = Number.parseFloat(lng);
@@ -816,7 +765,7 @@ app.post('/report', uploadFields, async (req, res) => {
       ? effectiveDescription.substring(0, 47) + '...'
       : (effectiveDescription || `Reported ${category} issue near ${area || landmark || 'city'}`);
 
-    // Insert into Supabase (primary database) with collision-safe tracking_id retry
+    // Insert full complaint record into Supabase (single primary database) with collision-safe tracking_id retry
     let tracking_id = generateTrackingId();
     let supaComplaint = null;
     let lastSupaError = null;
@@ -834,6 +783,16 @@ app.post('/report', uploadFields, async (req, res) => {
           landmark: landmark || '',
           area: area || '',
           image_url: imageUrl || '',
+          image_urls: imageUrls,
+          audio_url: audioUrl,
+          lat: parsedLat,
+          lng: parsedLng,
+          location_address: location || `${area}, ${landmark}`.replace(/^,\s*|,\s*$/g, ''),
+          ai_confidence: aiResult.confidence ?? 0.92,
+          ai_tags: Array.isArray(aiResult.tags) ? aiResult.tags : [],
+          ai_analysis: aiResult.aiAnalysis || null,
+          department_id,
+          department_name,
           reporter_name,
           reporter_phone
         }])
@@ -862,51 +821,42 @@ app.post('/report', uploadFields, async (req, res) => {
       });
     }
 
-    const localMeta = ensureLocalIssueMetadata(supaComplaint, {
-      lat: parsedLat,
-      lng: parsedLng,
-      location_address: location || `${area}, ${landmark}`,
-      image_urls: imageUrls,
-      audio_url: audioUrl,
-      ai_confidence: aiResult.confidence,
-      ai_tags: aiResult.tags,
-      ai_analysis: aiResult.aiAnalysis,
-      department_id,
-      department_name
-    });
+    const issueId = supaComplaint.id;
 
-    const issueId = localMeta.id;
-
-    // Create Activity Log
-    db.prepare(`
-      INSERT INTO activity_logs (issue_id, action, actor, notes)
-      VALUES (?, 'Issue Reported & Auto-Routed', 'Eco-Saathi AI Engine', ?)
-    `).run(issueId, aiResult.routing.routing_rule);
+    // Create Activity Log in Supabase
+    await supabase.from('activity_logs').insert([{
+      complaint_id: issueId,
+      tracking_id,
+      action: 'Issue Reported & Auto-Routed',
+      actor: 'Eco-Saathi AI Engine',
+      notes: aiResult.routing.routing_rule
+    }]);
 
     // Group duplicate reports at the same location for the same problem and escalate priority
     await syncIssueClusters({ newIssueId: issueId });
     const latestSupaComplaint = await findSupabaseComplaint(supaComplaint.tracking_id).catch(() => supaComplaint);
-    const enrichedIssue = enrichComplaint(latestSupaComplaint || supaComplaint);
+    const siblingsMap = await getClusterSiblingsMap();
+    const enrichedIssue = enrichComplaint(latestSupaComplaint || supaComplaint, siblingsMap);
 
-    // Create Notification for Citizen
-    db.prepare(`
-      INSERT INTO notifications (user_phone, role, issue_id, title, message, type)
-      VALUES (?, 'citizen', ?, 'Issue Reported Successfully', ?, 'info')
-    `).run(
-      reporter_phone,
-      issueId,
-      `Your report ${tracking_id} has been submitted and auto-routed to ${department_name}. Estimated SLA: ${aiResult.routing.sla_hours}h.`
-    );
-
-    // Create Notification for Department Admin
-    db.prepare(`
-      INSERT INTO notifications (user_phone, role, issue_id, title, message, type)
-      VALUES (?, 'dept_admin', ?, 'New Civic Issue Assigned', ?, 'urgent')
-    `).run(
-      department_id.toString(),
-      issueId,
-      `New ${enrichedIssue.priority} priority ${category} issue (${tracking_id}) assigned to your department at ${area || landmark}.`
-    );
+    // Create Notifications for Citizen & Department Admin in Supabase
+    await supabase.from('notifications').insert([
+      {
+        user_phone: reporter_phone,
+        role: 'citizen',
+        complaint_id: issueId,
+        title: 'Issue Reported Successfully',
+        message: `Your report ${tracking_id} has been submitted and auto-routed to ${department_name}. Estimated SLA: ${aiResult.routing.sla_hours}h.`,
+        type: 'info'
+      },
+      {
+        user_phone: department_id.toString(),
+        role: 'dept_admin',
+        complaint_id: issueId,
+        title: 'New Civic Issue Assigned',
+        message: `New ${enrichedIssue.priority} priority ${category} issue (${tracking_id}) assigned to your department at ${area || landmark}.`,
+        type: 'urgent'
+      }
+    ]);
 
     res.status(201).json({
       success: true,
@@ -947,7 +897,7 @@ app.get('/api/issues', async (req, res) => {
       .order('id', { ascending: false });
 
     if (department_id) {
-      const deptCategories = getDepartmentCategories(department_id);
+      const deptCategories = await getDepartmentCategories(department_id);
       if (deptCategories.length === 0) {
         return res.json({ success: true, count: 0, issues: [] });
       }
@@ -982,10 +932,12 @@ app.get('/api/issues', async (req, res) => {
       );
     }
 
-    const metaMap = getLocalMetadataMap(rows.map((r) => r.tracking_id));
-    const siblingsMap = getClusterSiblingsMap();
+    const [siblingsMap, deptByCat] = await Promise.all([
+      getClusterSiblingsMap(),
+      getDepartmentsByCategoryMap()
+    ]);
     const issues = rows
-      .map((row) => enrichComplaint(row, metaMap, siblingsMap))
+      .map((row) => enrichComplaint(row, siblingsMap, deptByCat))
       .sort((a, b) => {
         const activeA = a.status !== 'resolved' && a.status !== 'rejected' ? 1 : 0;
         const activeB = b.status !== 'resolved' && b.status !== 'rejected' ? 1 : 0;
@@ -1022,11 +974,18 @@ app.get('/api/issues/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Issue not found' });
     }
 
-    const issue = enrichComplaint(complaint);
-    const localMeta = db.prepare('SELECT id FROM issues WHERE tracking_id = ?').get(complaint.tracking_id);
-    const timeline = localMeta
-      ? db.prepare('SELECT * FROM activity_logs WHERE issue_id = ? ORDER BY id ASC').all(localMeta.id)
-      : [];
+    const [siblingsMap, deptByCat, logsRes] = await Promise.all([
+      complaint.cluster_id ? getClusterSiblingsMap() : Promise.resolve(null),
+      getDepartmentsByCategoryMap(),
+      supabase
+        .from('activity_logs')
+        .select('*')
+        .eq('complaint_id', complaint.id)
+        .order('id', { ascending: true })
+    ]);
+
+    const issue = enrichComplaint(complaint, siblingsMap, deptByCat);
+    const timeline = logsRes.error ? [] : (logsRes.data || []);
 
     res.json({ success: true, issue, timeline });
   } catch (err) {
@@ -1168,6 +1127,7 @@ app.patch('/api/issues/:id/citizen-edit', uploadFields, async (req, res) => {
     }
 
     const nextPrimaryImageUrl = finalImageUrls[0] || '';
+    const nextAddress = [nextArea, nextLandmark].filter(Boolean).join(', ');
 
     const { data: updatedComplaint, error } = await supabase
       .from('complaints')
@@ -1176,8 +1136,10 @@ app.patch('/api/issues/:id/citizen-edit', uploadFields, async (req, res) => {
         description: nextDescription,
         area: nextArea,
         landmark: nextLandmark,
+        location_address: nextAddress,
         priority: nextPriority,
         image_url: nextPrimaryImageUrl,
+        image_urls: finalImageUrls,
         updated_at: nowIso
       })
       .eq('id', existing.id)
@@ -1193,37 +1155,15 @@ app.patch('/api/issues/:id/citizen-edit', uploadFields, async (req, res) => {
       });
     }
 
-    const localRow = db.prepare('SELECT * FROM issues WHERE tracking_id = ?').get(existing.tracking_id);
-    if (localRow) {
-      const nextAddress = [nextArea, nextLandmark].filter(Boolean).join(', ');
-      db.prepare(`
-        UPDATE issues
-        SET title = ?, description = ?, area = ?, landmark = ?, location_address = ?, priority = ?, image_url = ?, image_urls = ?, updated_at = ?
-        WHERE id = ?
-      `).run(
-        nextTitle,
-        nextDescription,
-        nextArea,
-        nextLandmark,
-        nextAddress,
-        nextPriority,
-        nextPrimaryImageUrl || null,
-        JSON.stringify(finalImageUrls),
-        nowIso,
-        localRow.id
-      );
-
-      db.prepare(`
-        INSERT INTO activity_logs (issue_id, action, actor, notes)
-        VALUES (?, 'Edited by Citizen', ?, ?)
-      `).run(
-        localRow.id,
-        existing.reporter_name || 'Citizen',
-        shouldUpdateImages
-          ? 'Complaint details and photos updated by the reporting citizen.'
-          : 'Complaint details updated by the reporting citizen.'
-      );
-    }
+    await supabase.from('activity_logs').insert([{
+      complaint_id: existing.id,
+      tracking_id: existing.tracking_id,
+      action: 'Edited by Citizen',
+      actor: existing.reporter_name || 'Citizen',
+      notes: shouldUpdateImages
+        ? 'Complaint details and photos updated by the reporting citizen.'
+        : 'Complaint details updated by the reporting citizen.'
+    }]);
 
     // Remove old files that were deleted during edit
     if (shouldUpdateImages) {
@@ -1238,11 +1178,12 @@ app.patch('/api/issues/:id/citizen-edit', uploadFields, async (req, res) => {
 
     await syncIssueClusters();
     const refreshed = await findSupabaseComplaint(existing.tracking_id).catch(() => updatedComplaint);
+    const siblingsMap = await getClusterSiblingsMap();
 
     res.json({
       success: true,
       message: 'Your complaint has been updated.',
-      issue: enrichComplaint(refreshed || updatedComplaint)
+      issue: enrichComplaint(refreshed || updatedComplaint, siblingsMap)
     });
   } catch (err) {
     await cleanupUploadedFiles(...newImageFiles);
@@ -1282,7 +1223,13 @@ app.delete('/api/issues/:id/citizen-delete', async (req, res) => {
       });
     }
 
-    const localRow = db.prepare('SELECT * FROM issues WHERE tracking_id = ?').get(existing.tracking_id);
+    const urls = [
+      ...parseImageUrls(existing.image_urls, existing.image_url),
+      existing.audio_url,
+      existing.resolution_image_url
+    ].filter((u) => typeof u === 'string' && u.startsWith('/uploads/') && !u.endsWith('.svg'));
+
+    const mediaToDelete = urls.map((u) => path.join(uploadsDir, path.basename(u)));
 
     const { error } = await supabase
       .from('complaints')
@@ -1295,23 +1242,6 @@ app.delete('/api/issues/:id/citizen-delete', async (req, res) => {
         message: 'Failed to delete complaint from Supabase',
         error: error.message
       });
-    }
-
-    const mediaToDelete = [];
-    if (localRow) {
-      const urls = [
-        ...parseImageUrls(localRow.image_urls, localRow.image_url),
-        localRow.audio_url,
-        localRow.resolution_image_url
-      ].filter((u) => typeof u === 'string' && u.startsWith('/uploads/') && !u.endsWith('.svg'));
-
-      for (const u of urls) {
-        mediaToDelete.push(path.join(uploadsDir, path.basename(u)));
-      }
-
-      db.prepare('DELETE FROM activity_logs WHERE issue_id = ?').run(localRow.id);
-      db.prepare('DELETE FROM notifications WHERE issue_id = ?').run(localRow.id);
-      db.prepare('DELETE FROM issues WHERE id = ?').run(localRow.id);
     }
 
     await Promise.all(mediaToDelete.map((p) => fs.promises.unlink(p).catch(() => {})));
@@ -1448,12 +1378,18 @@ app.patch('/api/issues/:id/status', uploadResolution, async (req, res) => {
       await cleanupUploadedFiles(resolutionFile);
     }
 
+    const updatePayload = {
+      status: normalizedStatus,
+      updated_at: new Date().toISOString(),
+      ...resolutionProofExtra
+    };
+    if (assigned_staff !== undefined) updatePayload.assigned_staff = assigned_staff;
+    if (rejection_reason !== undefined) updatePayload.rejection_reason = rejection_reason;
+    if (resolution_remarks !== undefined) updatePayload.resolution_remarks = resolution_remarks;
+
     const { data: updatedComplaint, error } = await supabase
       .from('complaints')
-      .update({
-        status: normalizedStatus,
-        updated_at: new Date().toISOString()
-      })
+      .update(updatePayload)
       .eq('id', existing.id)
       .select()
       .single();
@@ -1467,13 +1403,6 @@ app.patch('/api/issues/:id/status', uploadResolution, async (req, res) => {
       });
     }
 
-    const localMeta = ensureLocalIssueMetadata(updatedComplaint, {
-      assigned_staff: assigned_staff !== undefined ? assigned_staff : undefined,
-      rejection_reason: rejection_reason !== undefined ? rejection_reason : undefined,
-      resolution_remarks: resolution_remarks !== undefined ? resolution_remarks : undefined,
-      ...resolutionProofExtra
-    });
-
     await syncIssueClusters();
 
     // Record activity log
@@ -1485,27 +1414,31 @@ app.patch('/api/issues/:id/status', uploadResolution, async (req, res) => {
       notes = `Resolved with proof photo.${distText} Remarks: ${resolution_remarks || 'Inspection and corrective action completed.'}`;
     }
 
-    db.prepare(`
-      INSERT INTO activity_logs (issue_id, action, actor, notes)
-      VALUES (?, ?, ?, ?)
-    `).run(localMeta.id, `Status: ${normalizedStatus.toUpperCase()}`, actor, notes);
+    await supabase.from('activity_logs').insert([{
+      complaint_id: updatedComplaint.id,
+      tracking_id: updatedComplaint.tracking_id,
+      action: `Status: ${normalizedStatus.toUpperCase()}`,
+      actor,
+      notes
+    }]);
 
     // Notify citizen
-    db.prepare(`
-      INSERT INTO notifications (user_phone, role, issue_id, title, message, type)
-      VALUES (?, 'citizen', ?, ?, ?, ?)
-    `).run(
-      updatedComplaint.reporter_phone || '',
-      localMeta.id,
-      `Issue ${updatedComplaint.tracking_id} Status: ${normalizedStatus.toUpperCase()}`,
-      `Your report "${updatedComplaint.title}" is now marked as ${normalizedStatus}. ${notes}`,
-      normalizedStatus === 'resolved' ? 'status_change' : 'info'
-    );
+    await supabase.from('notifications').insert([{
+      user_phone: updatedComplaint.reporter_phone || '',
+      role: 'citizen',
+      complaint_id: updatedComplaint.id,
+      title: `Issue ${updatedComplaint.tracking_id} Status: ${normalizedStatus.toUpperCase()}`,
+      message: `Your report "${updatedComplaint.title}" is now marked as ${normalizedStatus}. ${notes}`,
+      type: normalizedStatus === 'resolved' ? 'status_change' : 'info'
+    }]);
+
+    const refreshed = await findSupabaseComplaint(updatedComplaint.tracking_id).catch(() => updatedComplaint);
+    const siblingsMap = await getClusterSiblingsMap();
 
     res.json({
       success: true,
       message: `Issue status updated to ${normalizedStatus}`,
-      issue: enrichComplaint(updatedComplaint)
+      issue: enrichComplaint(refreshed || updatedComplaint, siblingsMap)
     });
   } catch (err) {
     await cleanupUploadedFiles(resolutionFile);
@@ -1586,17 +1519,20 @@ app.get('/api/analytics/overview', async (req, res) => {
 // -----------------------------------------------------------------------------
 app.get('/api/departments', async (req, res) => {
   try {
-    const departments = db.prepare('SELECT * FROM departments WHERE active = 1').all();
-    const { data: complaints, error } = await supabase
-      .from('complaints')
-      .select('category, status');
+    const [{ data: departments, error: deptErr }, { data: complaints, error: compErr }] = await Promise.all([
+      supabase.from('departments').select('*').eq('active', true).order('id', { ascending: true }),
+      supabase.from('complaints').select('category, status')
+    ]);
 
-    if (error) {
-      return res.status(502).json({ success: false, error: error.message });
+    if (deptErr) {
+      return res.status(502).json({ success: false, error: deptErr.message });
+    }
+    if (compErr) {
+      return res.status(502).json({ success: false, error: compErr.message });
     }
 
     const rows = complaints || [];
-    const deptsWithStats = departments.map((d) => {
+    const deptsWithStats = (departments || []).map((d) => {
       const catKey = String(d.category_key || '').toLowerCase();
       const matching = rows.filter((c) => String(c.category || '').toLowerCase() === catKey);
       return {
@@ -1613,15 +1549,29 @@ app.get('/api/departments', async (req, res) => {
   }
 });
 
-app.post('/api/departments', (req, res) => {
+app.post('/api/departments', async (req, res) => {
   try {
     const { name, category_key, head, phone, email, zone, sla_hours = 24 } = req.body;
-    const stmt = db.prepare(`
-      INSERT INTO departments (name, category_key, head, phone, email, zone, sla_hours)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `);
-    const result = stmt.run(name, category_key || 'general', head, phone, email, zone, sla_hours);
-    res.status(201).json({ success: true, id: Number(result.lastInsertRowid), message: 'Department created successfully' });
+    const { data, error } = await supabase
+      .from('departments')
+      .insert([{
+        name,
+        category_key: category_key || 'general',
+        head: head || null,
+        phone: phone || null,
+        email: email || null,
+        zone: zone || null,
+        active: true,
+        sla_hours: Number(sla_hours) || 24
+      }])
+      .select()
+      .single();
+
+    if (error || !data) {
+      return res.status(502).json({ success: false, error: error?.message || 'Failed to create department' });
+    }
+
+    res.status(201).json({ success: true, id: data.id, department: data, message: 'Department created successfully' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1630,40 +1580,77 @@ app.post('/api/departments', (req, res) => {
 // -----------------------------------------------------------------------------
 // 9. ADMINS / STAFF MANAGEMENT
 // -----------------------------------------------------------------------------
-app.get('/api/admin/admins', (req, res) => {
+app.get('/api/admin/admins', async (req, res) => {
   try {
-    const admins = db.prepare(`
-      SELECT u.id, u.name, u.email, u.phone, u.role, d.name as department, d.id as department_id
-      FROM users u
-      LEFT JOIN departments d ON u.department_id = d.id
-      WHERE u.role IN ('dept_admin', 'superadmin')
-    `).all();
+    const [{ data: users, error: userErr }, { data: depts, error: deptErr }] = await Promise.all([
+      supabase
+        .from('users')
+        .select('id, name, email, phone, role, department_id')
+        .in('role', ['dept_admin', 'superadmin'])
+        .order('id', { ascending: true }),
+      supabase.from('departments').select('id, name')
+    ]);
+
+    if (userErr) {
+      return res.status(502).json({ success: false, error: userErr.message });
+    }
+    if (deptErr) {
+      return res.status(502).json({ success: false, error: deptErr.message });
+    }
+
+    const deptMap = new Map((depts || []).map((d) => [d.id, d.name]));
+    const admins = (users || []).map((u) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      phone: u.phone,
+      role: u.role,
+      department: u.department_id ? (deptMap.get(u.department_id) || null) : null,
+      department_id: u.department_id
+    }));
+
     res.json({ success: true, admins });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-app.post('/api/admin/create-admin', (req, res) => {
+app.post('/api/admin/create-admin', async (req, res) => {
   try {
     const { name, email, phone, password = 'password123', department_id, department } = req.body;
 
-    let deptId = department_id;
+    let deptId = department_id ? Number(department_id) : null;
     if (!deptId && department) {
-      const foundDept = db.prepare('SELECT id FROM departments WHERE name LIKE ?').get(`%${department}%`);
+      const { data: foundDept } = await supabase
+        .from('departments')
+        .select('id')
+        .ilike('name', `%${department}%`)
+        .limit(1)
+        .maybeSingle();
       if (foundDept) deptId = foundDept.id;
     }
 
-    const stmt = db.prepare(`
-      INSERT INTO users (name, email, phone, role, department_id, password)
-      VALUES (?, ?, ?, 'dept_admin', ?, ?)
-    `);
-    const info = stmt.run(name, email, phone, deptId || 1, password);
+    const { data, error } = await supabase
+      .from('users')
+      .insert([{
+        name,
+        email,
+        phone: phone || null,
+        role: 'dept_admin',
+        department_id: deptId || 1,
+        password
+      }])
+      .select()
+      .single();
+
+    if (error || !data) {
+      return res.status(502).json({ success: false, error: error?.message || 'Failed to create department admin' });
+    }
 
     res.status(201).json({
       success: true,
       message: 'Department admin created successfully',
-      admin: { id: Number(info.lastInsertRowid), name, email, phone, department_id: deptId }
+      admin: { id: data.id, name: data.name, email: data.email, phone: data.phone, department_id: data.department_id }
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -1703,10 +1690,17 @@ app.post('/api/auth/login', async (req, res) => {
 
     if (role === 'superadmin' || identifier.toLowerCase() === 'admin@eco.com') {
       const targetEmail = identifier || 'admin@eco.com';
-      const user = db
-        .prepare("SELECT * FROM users WHERE LOWER(email) = LOWER(?) AND role = 'superadmin'")
-        .get(targetEmail);
+      const { data: user, error } = await supabase
+        .from('users')
+        .select('*')
+        .ilike('email', targetEmail)
+        .eq('role', 'superadmin')
+        .limit(1)
+        .maybeSingle();
 
+      if (error) {
+        return res.status(502).json({ success: false, error: error.message });
+      }
       if (user && user.password === password) {
         return res.json({
           success: true,
@@ -1717,30 +1711,48 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     if (role === 'dept_admin') {
-      let user = db
-        .prepare(`
-          SELECT u.*, d.name as department_name, d.category_key as department_category
-          FROM users u
-          LEFT JOIN departments d ON u.department_id = d.id
-          WHERE LOWER(u.email) = LOWER(?) AND u.role = 'dept_admin'
-        `)
-        .get(identifier);
+      const { data: matchedUser, error: userErr } = await supabase
+        .from('users')
+        .select('*')
+        .ilike('email', identifier)
+        .eq('role', 'dept_admin')
+        .limit(1)
+        .maybeSingle();
+
+      if (userErr) {
+        return res.status(502).json({ success: false, error: userErr.message });
+      }
+
+      let user = matchedUser;
+      let deptInfo = null;
 
       if (!user) {
-        const deptByEmail = db
-          .prepare('SELECT * FROM departments WHERE LOWER(email) = LOWER(?) LIMIT 1')
-          .get(identifier);
+        const { data: deptByEmail } = await supabase
+          .from('departments')
+          .select('*')
+          .ilike('email', identifier)
+          .limit(1)
+          .maybeSingle();
         if (deptByEmail) {
-          user = db
-            .prepare(`
-              SELECT u.*, d.name as department_name, d.category_key as department_category
-              FROM users u
-              LEFT JOIN departments d ON u.department_id = d.id
-              WHERE u.department_id = ? AND u.role = 'dept_admin'
-              LIMIT 1
-            `)
-            .get(deptByEmail.id);
+          deptInfo = deptByEmail;
+          const { data: deptUser } = await supabase
+            .from('users')
+            .select('*')
+            .eq('department_id', deptByEmail.id)
+            .eq('role', 'dept_admin')
+            .limit(1)
+            .maybeSingle();
+          user = deptUser;
         }
+      }
+
+      if (user && !deptInfo && user.department_id) {
+        const { data: d } = await supabase
+          .from('departments')
+          .select('id, name, category_key')
+          .eq('id', user.department_id)
+          .maybeSingle();
+        deptInfo = d;
       }
 
       if (user && user.password === password) {
@@ -1752,15 +1764,15 @@ app.post('/api/auth/login', async (req, res) => {
             email: user.email,
             role: 'dept_admin',
             department_id: user.department_id,
-            department_name: user.department_name || 'Department',
-            department_category: user.department_category || ''
+            department_name: deptInfo?.name || 'Department',
+            department_category: deptInfo?.category_key || ''
           }
         });
       }
       return res.status(401).json({ success: false, message: 'Invalid Department Admin credentials' });
     }
 
-    // Citizen login (via mobile/OTP or phone) with Supabase as primary
+    // Citizen login (via mobile/OTP or phone) with Supabase as sole primary DB
     if (phone) {
       const cleanPhone = String(phone).trim();
       const cleanName = String(username || 'Citizen').trim() || 'Citizen';
@@ -1775,11 +1787,18 @@ app.post('/api/auth/login', async (req, res) => {
         return res.status(502).json({ success: false, error: supaErr.message });
       }
 
-      let localCitizen = db.prepare('SELECT * FROM users WHERE phone = ?').get(cleanPhone);
-      if (!localCitizen) {
-        db.prepare("INSERT INTO users (name, phone, role) VALUES (?, ?, 'citizen')").run(cleanName, cleanPhone);
-      } else if (localCitizen.name !== cleanName) {
-        db.prepare('UPDATE users SET name = ? WHERE id = ?').run(cleanName, localCitizen.id);
+      const { data: existingUser } = await supabase
+        .from('users')
+        .select('id, name')
+        .eq('phone', cleanPhone)
+        .eq('role', 'citizen')
+        .limit(1)
+        .maybeSingle();
+
+      if (!existingUser) {
+        await supabase.from('users').insert([{ name: cleanName, phone: cleanPhone, role: 'citizen' }]);
+      } else if (existingUser.name !== cleanName) {
+        await supabase.from('users').update({ name: cleanName }).eq('id', existingUser.id);
       }
 
       return res.json({
@@ -1797,31 +1816,40 @@ app.post('/api/auth/login', async (req, res) => {
 // -----------------------------------------------------------------------------
 // 11. NOTIFICATIONS
 // -----------------------------------------------------------------------------
-app.get('/api/notifications', (req, res) => {
+app.get('/api/notifications', async (req, res) => {
   try {
     const { phone, role = 'citizen' } = req.query;
-    let query = 'SELECT * FROM notifications WHERE 1=1';
-    const params = [];
+    let query = supabase
+      .from('notifications')
+      .select('*')
+      .order('id', { ascending: false })
+      .limit(20);
 
     if (phone) {
-      query += ' AND user_phone = ?';
-      params.push(phone);
+      query = query.eq('user_phone', String(phone));
     } else if (role) {
-      query += ' AND role = ?';
-      params.push(role);
+      query = query.eq('role', String(role));
     }
 
-    query += ' ORDER BY id DESC LIMIT 20';
-    const notifications = db.prepare(query).all(...params);
-    res.json({ success: true, notifications });
+    const { data, error } = await query;
+    if (error) {
+      return res.status(502).json({ success: false, error: error.message });
+    }
+    res.json({ success: true, notifications: data || [] });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
 });
 
-app.patch('/api/notifications/:id/read', (req, res) => {
+app.patch('/api/notifications/:id/read', async (req, res) => {
   try {
-    db.prepare('UPDATE notifications SET is_read = 1 WHERE id = ?').run(Number(req.params.id));
+    const { error } = await supabase
+      .from('notifications')
+      .update({ is_read: true })
+      .eq('id', Number(req.params.id));
+    if (error) {
+      return res.status(502).json({ success: false, error: error.message });
+    }
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
@@ -1840,8 +1868,34 @@ app.use((err, req, res, next) => {
   return next(err);
 });
 
+async function verifySupabaseStartup() {
+  for (const table of ['complaints', 'citizens', 'departments', 'users', 'activity_logs', 'notifications']) {
+    const { error } = await supabase.from(table).select('id').limit(1);
+    if (error) {
+      console.warn(`[Eco-Saathi] Supabase table "${table}" not ready (${error.message}). Run supabase/schema.sql in Supabase Dashboard -> SQL Editor.`);
+      return false;
+    }
+  }
+  const { error: colErr } = await supabase
+    .from('complaints')
+    .select('lat, lng, image_urls, cluster_id, resolution_image_url')
+    .limit(1);
+  if (colErr) {
+    console.warn(`[Eco-Saathi] Supabase complaints columns not ready (${colErr.message}). Run supabase/schema.sql in Supabase Dashboard -> SQL Editor.`);
+    return false;
+  }
+  return true;
+}
+
 // Start Server & cluster existing duplicate reports on startup
 app.listen(PORT, () => {
-  console.log(`[Eco-Saathi Server] Running on http://localhost:${PORT}`);
-  syncIssueClusters().catch((err) => console.warn('Initial cluster sync warning:', err.message));
+  console.log(`[Eco-Saathi Server] Running on http://localhost:${PORT} (Supabase-only storage)`);
+  verifySupabaseStartup()
+    .then((ready) => {
+      if (ready) {
+        return syncIssueClusters();
+      }
+      return null;
+    })
+    .catch((err) => console.warn('Initial Supabase startup warning:', err.message));
 });

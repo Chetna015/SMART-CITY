@@ -94,11 +94,9 @@ export default function DepartmentLanding() {
       setIsSuperAdminHere(superOk);
       setDeptUser(parsedAdmin);
 
-      // Department admins can access ONLY their assigned department
-      if (authOk && !superOk && parsedAdmin?.department_id && Number(parsedAdmin.department_id) !== Number(matched.id)) {
-        setIsDeptAdminHere(false);
-        setAccessDenied(true);
-        setIssues([]);
+      // Department admins use the unified Department Dashboard
+      if (authOk && !superOk && parsedAdmin?.department_id) {
+        navigate("/dept/dashboard", { replace: true });
         return;
       }
 
@@ -115,7 +113,7 @@ export default function DepartmentLanding() {
     } finally {
       setLoading(false);
     }
-  }, [slug]);
+  }, [slug, navigate]);
 
   useEffect(() => {
     loadDepartmentPage();
@@ -457,11 +455,8 @@ export default function DepartmentLanding() {
               <div className="bg-red-50 border-2 border-red-300 p-4 sm:p-5 space-y-2">
                 <div className="flex items-center gap-2 text-red-800 font-bold text-sm">
                   <Layers size={18} />
-                  Same-Location Duplicate Clusters Auto-Prioritized ({clusterGroups.length})
+                  High-Priority Hotspots ({clusterGroups.length})
                 </div>
-                <p className="text-xs text-red-700">
-                  Multiple reports from the same location (within 150m) for the same {department.category_key} issue are automatically grouped and escalated to <strong>HIGH</strong> priority.
-                </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   {clusterGroups.map((cl) => (
                     <span
@@ -487,7 +482,7 @@ export default function DepartmentLanding() {
               <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto pb-1">
                 {[
                   { key: "all", label: `All (${stats.total})` },
-                  { key: "clustered", label: `Clustered Priority (${issues.filter(i => (i.cluster_count || 1) >= 2).length})` },
+                  { key: "clustered", label: `Priority Hotspots (${issues.filter(i => (i.cluster_count || 1) >= 2).length})` },
                   { key: "pending", label: `Pending (${stats.pending})` },
                   { key: "in-progress", label: `Active (${stats.active})` },
                   { key: "resolved", label: `Resolved (${stats.resolved})` }
@@ -507,10 +502,10 @@ export default function DepartmentLanding() {
               </div>
 
               <div className="relative w-full sm:w-72">
-                <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
                 <input
                   type="text"
-                  placeholder="Search ticket ID, cluster, area..."
+                  placeholder="Search ticket ID, area..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="sa-input pl-9 py-2 text-xs"
@@ -518,12 +513,54 @@ export default function DepartmentLanding() {
               </div>
             </div>
 
-            {/* DEPARTMENT-ONLY COMPLAINTS TABLE */}
-            <div className="bg-white border border-gray-200 shadow-sm overflow-x-auto">
+            {/* MOBILE CARDS */}
+            <div className="md:hidden space-y-3">
+              {filteredIssues.length === 0 ? (
+                <div className="bg-white border border-gray-200 p-6 text-center text-gray-400 text-sm">
+                  No complaints found for {department.name} in this filter.
+                </div>
+              ) : (
+                filteredIssues.map((it) => {
+                  const isClustered = (it.cluster_count || 1) >= 2;
+                  return (
+                    <div
+                      key={`m-${it.tracking_id}`}
+                      className={`border border-gray-200 p-4 space-y-2.5 ${isClustered ? "bg-red-50/40" : "bg-white"}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-bold text-green-700 bg-green-50 px-2 py-0.5 border border-green-200">
+                          {it.tracking_id}
+                        </span>
+                        <span className={`text-xs font-bold px-2 py-0.5 ${it.priority === 'High' ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-700'}`}>
+                          {it.priority}
+                        </span>
+                      </div>
+                      <div className="font-semibold text-sm text-gray-900">{it.title}</div>
+                      <div className="text-xs text-gray-500 flex items-center gap-1">
+                        <MapPin size={12} className="shrink-0" /> {it.area || "Municipal Ward"}
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                        {getStatusBadge(it.status)}
+                        <button
+                          type="button"
+                          onClick={() => openIssueModal(it)}
+                          className="sa-btn px-3 py-2 text-xs font-semibold inline-flex items-center gap-1"
+                        >
+                          <Eye size={14} /> Details
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* DEPARTMENT-ONLY COMPLAINTS TABLE (DESKTOP) */}
+            <div className="hidden md:block bg-white border border-gray-200 shadow-sm overflow-x-auto">
               <table className="w-full sa-table text-left">
                 <thead>
                   <tr className="bg-gray-50 text-gray-600 font-semibold text-xs uppercase tracking-wider">
-                    <th className="py-3 px-4">Ticket ID & Cluster</th>
+                    <th className="py-3 px-4">Ticket ID</th>
                     <th className="py-3 px-4">Complaint & Location</th>
                     <th className="py-3 px-4">Priority</th>
                     <th className="py-3 px-4">Status</th>
@@ -552,13 +589,8 @@ export default function DepartmentLanding() {
                             {isClustered && (
                               <div className="mt-1 flex flex-wrap gap-1">
                                 <span className="inline-flex items-center gap-1 text-[10px] font-bold bg-red-100 text-red-800 border border-red-300 px-1.5 py-0.5">
-                                  <Layers size={10} /> {it.cluster_count}x Cluster
+                                  <Layers size={10} /> {it.cluster_count} Reports
                                 </span>
-                                {it.is_cluster_lead && (
-                                  <span className="text-[10px] font-bold bg-red-700 text-white px-1.5 py-0.5">
-                                    LEAD TICKET
-                                  </span>
-                                )}
                               </div>
                             )}
                           </td>
@@ -596,7 +628,7 @@ export default function DepartmentLanding() {
                             </span>
                             {it.priority_escalated && (
                               <span className="block text-[10px] text-red-700 font-semibold mt-1">
-                                ↑ Cluster Escalated
+                                ↑ High Priority
                               </span>
                             )}
                           </td>
@@ -646,7 +678,7 @@ export default function DepartmentLanding() {
                 </span>
                 {(selected.cluster_count || 1) >= 2 && (
                   <span className="text-xs font-bold bg-red-700 text-white px-2 py-0.5">
-                    Cluster {selected.cluster_id} ({selected.cluster_count} Reports)
+                    {selected.cluster_count} Reports at Same Location
                   </span>
                 )}
               </div>
@@ -656,7 +688,7 @@ export default function DepartmentLanding() {
 
               {(selected.cluster_ticket_ids?.length || 0) > 1 && (
                 <div className="mb-4 p-3 bg-red-50 border border-red-200 text-xs text-red-800">
-                  <strong>Grouped Cluster Tickets at Same Location:</strong>{" "}
+                  <strong>Related Reports at Same Location:</strong>{" "}
                   <span className="font-mono">{selected.cluster_ticket_ids.join(", ")}</span>
                 </div>
               )}

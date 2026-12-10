@@ -25,22 +25,22 @@ export default function Home() {
     {
       id: "ai-processing",
       stageNumber: "02",
-      badge: "AI Processing",
+      badge: "Smart Analysis",
       badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
-      title: "AI Analysis",
+      title: "Issue Check",
       icon: Brain,
-      shortDesc: "Vision recognition & priority detection",
-      connectorText: "Evaluates Urgency"
+      shortDesc: "Identifies issue type & priority",
+      connectorText: "Sets Priority"
     },
     {
       id: "routing",
       stageNumber: "03",
-      badge: "Routing Engine",
+      badge: "Department Dispatch",
       badgeColor: "bg-rose-100 text-rose-800 border-rose-200",
-      title: "Auto-Dispatch",
+      title: "Assigned to Dept",
       icon: Route,
-      shortDesc: "Dispatched to responsible department",
-      connectorText: "Assigns Ward Squad"
+      shortDesc: "Sent to the right municipal team",
+      connectorText: "Assigns Team"
     },
     {
       id: "resolution",
@@ -49,17 +49,17 @@ export default function Home() {
       badgeColor: "bg-blue-100 text-blue-800 border-blue-200",
       title: "Field Action",
       icon: CheckCircle2,
-      shortDesc: "Squad triage & verified fix",
+      shortDesc: "On-site work & verified fix",
       connectorText: "Closes Ticket"
     },
     {
       id: "insights",
       stageNumber: "05",
-      badge: "Visualization",
+      badge: "Tracking",
       badgeColor: "bg-emerald-100 text-emerald-800 border-emerald-200",
-      title: "GIS & Insights",
+      title: "Live Updates",
       icon: Map,
-      shortDesc: "Live maps & city analytics",
+      shortDesc: "Live status & city overview",
       connectorText: "Live Feed"
     }
   ];
@@ -74,7 +74,7 @@ export default function Home() {
           <div className="max-w-7xl mx-auto px-6 flex items-center justify-center gap-2">
             <span className="w-2 h-2 rounded-full bg-green-600 animate-pulse"></span>
             <span className="text-xs font-bold uppercase tracking-wider text-green-800">
-              AI-Powered Municipal Smart Civic Grid
+              Smart Civic Issue Reporting
             </span>
           </div>
         </div>
@@ -85,8 +85,8 @@ export default function Home() {
           </h1>
 
           <p className="mt-4 text-base sm:text-lg text-gray-600 max-w-2xl mx-auto leading-relaxed">
-            Connecting citizens with municipal authorities through automated AI classification, 
-            rapid emergency routing, and real-time geographic incident tracking.
+            Connecting citizens with municipal authorities through easy issue reporting,
+            fast department action, and live status tracking.
           </p>
 
           <div className="mt-8 flex flex-wrap justify-center items-center gap-4">
@@ -104,14 +104,13 @@ export default function Home() {
       <section className="max-w-7xl mx-auto px-4 sm:px-6 py-16">
         <div className="text-center mb-12">
           <span className="text-xs font-bold text-green-700 bg-green-50 px-3 py-1 border border-green-200 uppercase tracking-widest">
-            End-To-End Architecture
+            Simple Process
           </span>
           <h2 className="text-3xl sm:text-4xl font-extrabold text-gray-900 mt-2">
             How Eco-Saathi Works
           </h2>
           <p className="text-sm text-gray-500 max-w-xl mx-auto mt-2">
-            A seamless horizontal pipeline from citizen mobile capture to AI categorization, 
-            automated department dispatch, and live GIS map resolution.
+            Report local issues in seconds and follow every update until they are resolved.
           </p>
         </div>
 
@@ -188,10 +187,10 @@ export default function Home() {
             </div>
             <div>
               <h4 className="text-sm font-bold text-gray-900">
-                Civic Issues Categorized & Dispatched in Under 60 Seconds
+                Civic Issues Assigned in Under 60 Seconds
               </h4>
               <p className="text-xs text-gray-500">
-                Experience smart camera capture, voice recognition, and automated departmental routing.
+                Report easily using photo capture, voice notes, and automatic location detection.
               </p>
             </div>
           </div>
@@ -211,14 +210,14 @@ export default function Home() {
           Our Impact in Numbers
         </h3>
         <p className="text-center text-gray-500 mb-8 text-sm">
-          Real results delivered through automated civic operations
+          Real results delivered across municipal departments
         </p>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
           {[
             { value: "1,247", label: "Issues Logged" },
-            { value: "98.4%", label: "AI Classification Accuracy" },
-            { value: "83%", label: "Resolution SLA Met" },
+            { value: "98.4%", label: "Accurate Routing" },
+            { value: "83%", label: "Resolved On Time" },
             { value: "< 24h", label: "Average Response Time" },
           ].map((s) => (
             <div key={s.label} className="sa-card p-6 text-center">
@@ -248,13 +247,13 @@ export default function Home() {
             },
             {
               quote:
-                "The AI engine automatically classifies the issue and prioritizes emergencies. Our sanitation field squads now receive clean, geotagged work orders directly.",
+                "Reports are automatically sorted and prioritized so our sanitation field teams receive clear, location-tagged work orders right away.",
               name: "Sonia Verma",
               role: "Health & Sanitation Officer",
             },
             {
               quote:
-                "The city-wide GIS hotspot map gives our administration complete visibility into ward-by-ward resolution performance in real-time.",
+                "The city-wide issue map gives our administration complete visibility into ward-by-ward resolution progress in real-time.",
               name: "Arjun Mehta",
               role: "Municipal Corporator",
             },

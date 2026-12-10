@@ -1,7 +1,7 @@
 export default function Footer() {
   return (
-    <footer className="bg-light border-t border-borderCol mt-20">
-      <div className="max-w-7xl mx-auto px-6 py-12 grid grid-cols-1 md:grid-cols-4 gap-10">
+    <footer className="bg-light border-t border-borderCol mt-12 sm:mt-20 pb-20 md:pb-0">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 sm:py-12 grid grid-cols-1 md:grid-cols-4 gap-8 sm:gap-10">
         {/* Brand */}
         <div>
           <h2 className="text-2xl font-bold text-green-600">Eco-Saathi</h2>
@@ -58,7 +58,6 @@ export default function Footer() {
             <li>Status Tracking</li>
             <li>Admin Dashboard</li>
             <li>Analytics</li>
-            <li>API Access</li>
           </ul>
         </div>
 

@@ -152,7 +152,7 @@ export default function DeptIssueManagement() {
         setActionError(res.message || "Unable to update status.");
       }
     } catch {
-      setActionError("Error updating status. Please check backend connection.");
+      setActionError("Unable to update status right now. Please try again.");
     } finally {
       setActionLoading(false);
     }
@@ -191,15 +191,12 @@ export default function DeptIssueManagement() {
 
   return (
     <DeptAdminLayout>
-      <div className="p-6 sm:p-8 space-y-6">
+      <div className="space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-gray-200 gap-4">
           <div>
             <h1 className="text-3xl font-bold text-gray-900">
-              {deptUser?.department_name ? `${deptUser.department_name} — Incident Queue` : "Department Incident Queue"}
+              {deptUser?.department_name ? `${deptUser.department_name} — Issue Management` : "Issue Management"}
             </h1>
-            <p className="text-sm text-gray-500 mt-1">
-              Review incoming AI-routed complaints, assign squads, and dispatch field resolutions.
-            </p>
           </div>
 
           <span className="text-xs font-semibold bg-green-50 text-green-700 px-3 py-1.5 border border-green-200 self-start sm:self-auto">
@@ -239,7 +236,7 @@ export default function DeptIssueManagement() {
 
           {/* SEARCH */}
           <div className="relative w-full sm:w-72">
-            <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
             <input
               type="text"
               placeholder="Search tasks..."
@@ -250,8 +247,55 @@ export default function DeptIssueManagement() {
           </div>
         </div>
 
-        {/* ISSUES TABLE */}
-        <div className="sa-card p-0 overflow-x-auto">
+        {/* MOBILE CARDS */}
+        <div className="md:hidden space-y-3">
+          {loading ? (
+            <div className="sa-card p-6 text-center text-sm text-gray-400">Loading incident queue...</div>
+          ) : filteredIssues.length === 0 ? (
+            <div className="sa-card p-6 text-center text-sm text-gray-400">No issues found in this tab.</div>
+          ) : (
+            filteredIssues.map((it) => (
+              <div key={`m-${it.id}`} className="sa-card p-4 space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-xs font-bold text-green-700 bg-green-50 px-2 py-0.5 border border-green-200">
+                      {it.tracking_id}
+                    </span>
+                    {(it.cluster_count || 1) >= 2 && (
+                      <span className="text-[10px] font-bold bg-red-100 text-red-800 border border-red-300 px-1.5 py-0.5">
+                        {it.cluster_count} Reports
+                      </span>
+                    )}
+                  </div>
+                  <span className={`text-xs font-bold px-2 py-0.5 ${it.priority === 'High' ? 'bg-red-50 text-red-700' : 'bg-gray-100 text-gray-700'}`}>
+                    {it.priority}
+                  </span>
+                </div>
+
+                <div className="font-semibold text-sm text-gray-900">{it.title}</div>
+                <div className="text-xs text-gray-500 flex items-center gap-1">
+                  <MapPin size={12} className="shrink-0" /> {it.area || it.landmark || "Varanasi Ward"}
+                </div>
+                <div className="text-xs text-gray-500">
+                  By {it.reporter_name} ({it.reporter_phone})
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-gray-100">
+                  {getStatusBadge(it.status)}
+                  <button
+                    onClick={() => openActionModal(it)}
+                    className="sa-btn px-3 py-2 text-xs font-semibold inline-flex items-center gap-1"
+                  >
+                    <Eye size={14} /> Review & Action
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* ISSUES TABLE (DESKTOP) */}
+        <div className="hidden md:block sa-card p-0 overflow-x-auto">
           <table className="w-full sa-table text-left">
             <thead>
               <tr className="bg-gray-50 text-gray-600 font-semibold text-xs uppercase tracking-wider">
@@ -279,7 +323,7 @@ export default function DeptIssueManagement() {
                       <div>{it.tracking_id}</div>
                       {(it.cluster_count || 1) >= 2 && (
                         <span className="inline-block mt-1 text-[10px] font-sans font-bold bg-red-100 text-red-800 border border-red-300 px-1.5 py-0.5">
-                          {it.cluster_count}x Cluster {it.is_cluster_lead ? "• LEAD" : ""}
+                          {it.cluster_count} Reports
                         </span>
                       )}
                     </td>

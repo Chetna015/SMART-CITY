@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { User, Shield, Building, Menu, X, Search, LogOut } from "lucide-react";
 import BackButton from "./BackButton";
@@ -6,22 +6,18 @@ import BackButton from "./BackButton";
 export default function Navbar() {
   const [open, setOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
-  const [citizenName, setCitizenName] = useState("");
+  const [, setAuthVersion] = useState(0);
   const location = useLocation();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const saved = localStorage.getItem("citizenName");
-    if (saved) {
-      setCitizenName(saved);
-    }
-  }, [location]);
+  const citizenName =
+    typeof window !== "undefined" ? localStorage.getItem("citizenName") || "" : "";
 
   const handleSignOut = () => {
     localStorage.removeItem("citizenName");
     localStorage.removeItem("citizenPhone");
     localStorage.removeItem("userRole");
-    setCitizenName("");
+    setAuthVersion((v) => v + 1);
     setOpen(false);
     navigate("/");
   };

@@ -61,6 +61,7 @@ export default function ReportIssue() {
   const [photoLimitNotice, setPhotoLimitNotice] = useState("");
   const [userUrgency, setUserUrgency] = useState("Medium");
   const photoInputRef = useRef(null);
+  const cameraInputRef = useRef(null);
 
   // Voice recording & speech transcription state
   const [recording, setRecording] = useState(false);
@@ -485,11 +486,11 @@ export default function ReportIssue() {
         if (res.analysis) {
           setAiResult(res.analysis);
         }
-        setErrorMessage(res.message || "Failed to submit report. Please check server.");
+        setErrorMessage(res.message || "Unable to submit report right now. Please try again.");
         setScrollToErrorCount((c) => c + 1);
       }
     } catch {
-      setErrorMessage("Network error: Please ensure backend server is running on port 5000.");
+      setErrorMessage("Unable to submit report right now. Please try again.");
       setScrollToErrorCount((c) => c + 1);
     } finally {
       setSubmitting(false);
@@ -535,7 +536,7 @@ export default function ReportIssue() {
             </h2>
 
             <p className="mt-2 text-sm text-gray-600">
-              Routed to <strong>{submittedData.department_name}</strong> (Est. SLA: {submittedData.sla_hours} Hours).
+              Assigned to <strong>{submittedData.department_name}</strong> (Expected response: {submittedData.sla_hours} Hours).
             </p>
 
             <div className="my-5 bg-green-50 border border-green-200 p-4">
@@ -550,7 +551,7 @@ export default function ReportIssue() {
               </div>
               {(submittedData.cluster_count || 1) >= 2 && (
                 <p className="mt-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 px-2.5 py-1.5">
-                  Grouped into Cluster {submittedData.cluster_id} ({submittedData.cluster_count} reports at same location) — Priority escalated to High!
+                  {submittedData.cluster_count} similar reports at this location — Priority set to High.
                 </p>
               )}
             </div>
@@ -574,7 +575,7 @@ export default function ReportIssue() {
         </div>
       )}
 
-      <main className="max-w-4xl mx-auto my-8 px-4 sm:px-6">
+      <main className="max-w-4xl mx-auto my-4 sm:my-8 px-4 sm:px-6">
         {/* TOP INLINE SUCCESS CONFIRMATION CARD */}
         {submittedData && (
           <div
@@ -586,7 +587,7 @@ export default function ReportIssue() {
             </div>
 
             <span className="text-xs font-bold tracking-widest text-green-700 uppercase bg-green-50 px-3 py-1 border border-green-200">
-              Report Successfully Logged & Auto-Routed
+              Report Submitted
             </span>
 
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
@@ -597,13 +598,13 @@ export default function ReportIssue() {
             </div>
 
             <p className="mt-2 text-gray-600 max-w-lg mx-auto">
-              Your civic report has been classified by the AI Engine and dispatched directly to{" "}
+              Your report has been received and assigned to{" "}
               <strong>{submittedData.department_name}</strong>.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 my-6 text-left max-w-2xl mx-auto bg-gray-50 p-4 border border-gray-200">
               <div>
-                <span className="text-xs text-gray-500 block">AI Detected Category</span>
+                <span className="text-xs text-gray-500 block">Category</span>
                 <span className="font-semibold text-gray-900 capitalize">{submittedData.category}</span>
               </div>
               <div>
@@ -613,7 +614,7 @@ export default function ReportIssue() {
                 </span>
               </div>
               <div>
-                <span className="text-xs text-gray-500 block">Estimated Resolution SLA</span>
+                <span className="text-xs text-gray-500 block">Expected Response Time</span>
                 <span className="font-semibold text-gray-900">{submittedData.sla_hours} Hours</span>
               </div>
               {submittedData.lat != null && submittedData.lng != null && (
@@ -633,7 +634,7 @@ export default function ReportIssue() {
               )}
               {(submittedData.cluster_count || 1) >= 2 && (
                 <div className="sm:col-span-3 pt-2 border-t border-red-200 text-xs text-red-700 font-semibold">
-                  Cluster Alert ({submittedData.cluster_id}): {submittedData.cluster_count} reports from this location for the same issue — ticket prioritized to High.
+                  Multiple Reports: {submittedData.cluster_count} reports from this location — marked as High priority.
                 </div>
               )}
             </div>
@@ -656,10 +657,10 @@ export default function ReportIssue() {
           </div>
         )}
 
-        <div className="bg-white border border-gray-200 shadow-sm p-6 sm:p-10">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-gray-200 mb-8 gap-4">
+        <div className="bg-white border border-gray-200 shadow-sm p-4 sm:p-10">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 sm:pb-6 border-b border-gray-200 mb-6 sm:mb-8 gap-3 sm:gap-4">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">Report a Civic Issue</h1>
+              <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Report a Civic Issue</h1>
               <p className="text-sm text-gray-500 mt-1">
                 Citizen Reporter: <strong>{citizenName}</strong> | Varanasi Municipal Smart Grid
               </p>
@@ -736,13 +737,43 @@ export default function ReportIssue() {
                     onChange={handleImageUpload}
                     className="hidden"
                   />
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleImageUpload}
+                    className="hidden"
+                  />
                   {imagePreviews.length === 0 ? (
                     <>
                       <div className="w-12 h-12 bg-white rounded-full border border-gray-200 flex items-center justify-center text-gray-500 mb-2 shadow-sm">
                         <Camera size={22} />
                       </div>
-                      <p className="font-medium text-sm text-gray-700">Click to Capture or Upload Photos</p>
-                      <p className="text-xs text-gray-400 mt-1">Up to 3 photos • JPEG, PNG, WebP up to 10MB each</p>
+                      <p className="font-medium text-sm text-gray-700">Capture or Upload Photos</p>
+                      <p className="text-xs text-gray-400 mt-1 mb-3">Up to 3 photos • JPEG, PNG, WebP up to 10MB each</p>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            cameraInputRef.current?.click();
+                          }}
+                          className="sa-btn px-3 py-2 text-xs font-semibold"
+                        >
+                          <Camera size={14} /> Open Camera
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            photoInputRef.current?.click();
+                          }}
+                          className="sa-btn secondary px-3 py-2 text-xs font-semibold"
+                        >
+                          Choose Gallery
+                        </button>
+                      </div>
                     </>
                   ) : (
                     <div className="w-full">
@@ -769,12 +800,12 @@ export default function ReportIssue() {
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              photoInputRef.current?.click();
+                              cameraInputRef.current?.click();
                             }}
                             className="border-2 border-dashed border-gray-300 hover:border-green-600 rounded flex flex-col items-center justify-center h-[106px] text-gray-500 hover:text-green-700 bg-white/70 text-xs font-medium cursor-pointer"
                           >
                             <Camera size={18} className="mb-1" />
-                            + Add Photo
+                            + Camera / Add
                           </button>
                         )}
                       </div>
@@ -816,8 +847,8 @@ export default function ReportIssue() {
                 <div className="border border-gray-200 p-5 bg-gray-50 min-h-[190px] flex flex-col justify-between gap-3">
                   <p className="text-xs text-gray-500">
                     {speechSupported
-                      ? "Speak in Hindi or English. Live Web Speech transcription + server audio analysis run automatically."
-                      : "Record a voice note. Server Whisper/Gemini transcribes and analyzes your audio when online."}
+                      ? "Speak in Hindi or English to describe the issue."
+                      : "Record a short voice note describing the issue."}
                   </p>
 
                   {!recording ? (
@@ -869,7 +900,7 @@ export default function ReportIssue() {
                   onClick={() => triggerAIAnalysis({ customDesc: description })}
                   className="text-xs text-green-700 hover:underline flex items-center gap-1 font-medium cursor-pointer"
                 >
-                  <RefreshCw size={12} /> Re-run AI Analysis
+                  <RefreshCw size={12} /> Refresh Suggestion
                 </button>
               </div>
               <textarea
@@ -904,7 +935,7 @@ export default function ReportIssue() {
                     <Sparkles className="text-green-700" size={20} />
                   )}
                   <h3 className="font-bold text-gray-900 text-sm tracking-wide uppercase">
-                    AI Pre-Processing & Auto-Routing Engine
+                    Suggested Department &amp; Details
                   </h3>
                 </div>
                 {aiAnalyzing && (
@@ -921,9 +952,6 @@ export default function ReportIssue() {
                       <span className="px-2 py-0.5 font-semibold border bg-red-100 text-red-800 border-red-300">
                         Not Under Any Municipal Department
                       </span>
-                      <span className="text-gray-500">
-                        Engine: <strong>{aiResult.provider || "keyword-rules"}</strong>
-                      </span>
                     </div>
 
                     <div className="bg-white border border-red-200 p-4 text-sm text-red-800 space-y-1.5">
@@ -935,48 +963,28 @@ export default function ReportIssue() {
                       )}
                       {aiResult.visualFindings && (
                         <p className="text-xs text-gray-700 pt-1">
-                          <strong>Vision Inspection:</strong> {aiResult.visualFindings}
+                          <strong>Image Summary:</strong> {aiResult.visualFindings}
                         </p>
                       )}
                     </div>
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                      <span
-                        className={`px-2 py-0.5 font-semibold border ${
-                          aiResult.mode === "offline-fallback"
-                            ? "bg-amber-50 text-amber-800 border-amber-300"
-                            : "bg-green-100 text-green-800 border-green-300"
-                        }`}
-                      >
-                        {aiResult.mode === "offline-fallback"
-                          ? "Offline Keyword Fallback"
-                          : "Real Multimodal AI"}
-                      </span>
-                      <span className="text-gray-500">
-                        Engine: <strong>{aiResult.provider || "keyword-rules"}</strong>
-                      </span>
-                    </div>
-
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-white p-3 border border-green-100">
                       <div>
-                        <span className="text-xs text-gray-500 block">Classified Category</span>
+                        <span className="text-xs text-gray-500 block">Category</span>
                         <span className="font-bold text-green-800 capitalize">{aiResult.category}</span>
-                        <span className="text-[10px] text-gray-400 block">
-                          Confidence: {(aiResult.confidence * 100).toFixed(0)}%
-                        </span>
                       </div>
 
                       <div>
-                        <span className="text-xs text-gray-500 block">AI Assessed Urgency</span>
+                        <span className="text-xs text-gray-500 block">Urgency</span>
                         <span className={`font-bold ${aiResult.priority === 'High' ? 'text-red-600' : 'text-amber-600'}`}>
                           {aiResult.priority}
                         </span>
                       </div>
 
                       <div>
-                        <span className="text-xs text-gray-500 block">Auto-Routed Department</span>
+                        <span className="text-xs text-gray-500 block">Department</span>
                         <span className="font-semibold text-gray-900 text-xs">
                           {aiResult.routing?.department_name}
                         </span>
@@ -985,7 +993,7 @@ export default function ReportIssue() {
 
                     {aiResult.visualFindings && (
                       <p className="text-xs text-gray-700 bg-white p-2.5 border border-green-100">
-                        <strong>Vision Inspection:</strong> {aiResult.visualFindings}
+                        <strong>Image Summary:</strong> {aiResult.visualFindings}
                       </p>
                     )}
 
@@ -1082,7 +1090,7 @@ export default function ReportIssue() {
 
               {/* Interactive Leaflet Geotag Map (Click anywhere to adjust exact pin) */}
               <div className="border border-gray-200 overflow-hidden">
-                <div className="h-56 w-full relative z-0">
+                <div className="h-60 sm:h-56 w-full relative z-0">
                   <MapContainer
                     center={[coords.lat, coords.lng]}
                     zoom={16}

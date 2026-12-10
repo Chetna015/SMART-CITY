@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { Building, Lock, Mail, ArrowRight } from "lucide-react";
 import BackButton from "../../../components/BackButton";
-import { loginUser, getDepartmentPath } from "../../../services/api";
+import { loginUser } from "../../../services/api";
 
 const DEMO_DEPT_ACCOUNTS = [
   { label: "Health & Sanitation", email: "dept@eco.com" },
@@ -33,18 +33,12 @@ export default function DeptLogin() {
         localStorage.setItem("deptAuth", "true");
         localStorage.setItem("userRole", "dept_admin");
         localStorage.setItem("deptUser", JSON.stringify(res.user));
-        navigate(
-          getDepartmentPath({
-            id: res.user.department_id,
-            name: res.user.department_name,
-            category_key: res.user.department_category
-          })
-        );
+        navigate("/dept/dashboard");
       } else {
         setError(res.message || "Invalid department credentials.");
       }
     } catch {
-      setError("Network error: Unable to reach authentication server.");
+      setError("Unable to sign in right now. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -66,9 +60,6 @@ export default function DeptLogin() {
           <h2 className="text-2xl font-extrabold text-gray-900 mt-2">
             Department Admin Login
           </h2>
-          <p className="text-xs text-gray-500 mt-1">
-            Access departmental queues, assign crews, and log incident resolutions.
-          </p>
         </div>
 
         {error && (
@@ -83,7 +74,7 @@ export default function DeptLogin() {
               Department Username / Email
             </label>
             <div className="relative">
-              <Mail className="absolute left-3 top-3 text-gray-400" size={16} />
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
               <input
                 className="sa-input pl-10 text-sm"
                 type="text"
@@ -100,7 +91,7 @@ export default function DeptLogin() {
               Access Password
             </label>
             <div className="relative">
-              <Lock className="absolute left-3 top-3 text-gray-400" size={16} />
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" size={16} />
               <input
                 className="sa-input pl-10 text-sm"
                 type="password"
@@ -141,9 +132,6 @@ export default function DeptLogin() {
                 </option>
               ))}
             </select>
-            <p className="text-[10px] text-gray-500">
-              Signing in redirects straight to that department&apos;s dedicated landing page.
-            </p>
           </div>
 
           <button

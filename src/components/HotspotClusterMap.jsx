@@ -154,7 +154,7 @@ export default function HotspotClusterMap({
                   <Popup>
                     <div className="text-xs max-w-[230px] space-y-1.5">
                       <div className="font-bold text-red-700">
-                        Cluster Hotspot: {group.count} Complaints at Same Spot
+                        {group.count} Reports at Same Location
                       </div>
                       <p className="text-gray-500">
                         {group.items[0]?.area || "Reported Location"}
@@ -222,7 +222,7 @@ export default function HotspotClusterMap({
                     </span>
                     {group.count >= 2 && (
                       <span className="text-[11px] font-bold text-red-700 block mt-0.5">
-                        Clustered ({group.count} complaints at this spot)
+                        {group.count} reports at this location
                       </span>
                     )}
                     {it.image_url && (

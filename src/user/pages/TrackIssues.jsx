@@ -127,9 +127,9 @@ export default function TrackIssues() {
     <>
       <Navbar />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">Track Civic Issues</h1>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
+        <div className="mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Track Civic Issues</h1>
           <p className="text-gray-600 mt-1">
             Real-time public tracker for all civic complaints submitted across Varanasi wards.
           </p>
@@ -159,9 +159,9 @@ export default function TrackIssues() {
             </button>
           </form>
 
-          <div className="flex flex-wrap lg:flex-nowrap items-center gap-2.5 w-full lg:w-auto shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap lg:flex-nowrap items-center gap-2.5 w-full lg:w-auto shrink-0">
             {/* SCOPE TOGGLE: ALL ISSUES vs MY ISSUES */}
-            <div className="inline-flex items-center border border-gray-300 bg-gray-50 p-0.5 h-[42px] shrink-0">
+            <div className="col-span-2 sm:col-span-1 inline-flex items-center border border-gray-300 bg-gray-50 p-0.5 h-[42px] shrink-0 justify-self-start">
               <button
                 type="button"
                 onClick={() => setScopeFilter("all")}
@@ -186,7 +186,7 @@ export default function TrackIssues() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-gray-600 shrink-0 pl-1">
+            <div className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-gray-600 shrink-0 pl-1">
               <Filter size={15} />
               <span>Filter:</span>
             </div>
@@ -195,7 +195,7 @@ export default function TrackIssues() {
               aria-label="Filter by status"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="sa-input !w-auto min-w-[135px] h-[42px] !py-0 px-3 text-xs font-medium shrink-0"
+              className="sa-input w-full sm:!w-auto sm:min-w-[135px] h-[42px] !py-0 px-3 text-xs font-medium shrink-0"
             >
               <option value="all">All Statuses</option>
               <option value="pending">Pending</option>
@@ -209,7 +209,7 @@ export default function TrackIssues() {
               aria-label="Filter by category"
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="sa-input !w-auto min-w-[140px] h-[42px] !py-0 px-3 text-xs font-medium shrink-0"
+              className="sa-input w-full sm:!w-auto sm:min-w-[140px] h-[42px] !py-0 px-3 text-xs font-medium shrink-0"
             >
               <option value="all">All Categories</option>
               <option value="garbage">Garbage</option>
@@ -271,7 +271,7 @@ export default function TrackIssues() {
                       </span>
                       {(item.cluster_count || 1) >= 2 && (
                         <span className="text-[11px] font-bold px-2 py-0.5 bg-red-100 text-red-800 border border-red-300">
-                          {item.cluster_count}x Clustered Priority
+                          {item.cluster_count} Reports (High Priority)
                         </span>
                       )}
                     </div>
@@ -329,8 +329,8 @@ export default function TrackIssues() {
 
         {/* ISSUE DETAIL MODAL / DRAWER */}
         {selectedIssue && (
-          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
-            <div className="bg-white w-full max-w-2xl max-h-[90vh] overflow-y-auto border border-gray-300 shadow-2xl p-6 sm:p-8 relative">
+          <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-2 sm:p-4">
+            <div className="bg-white w-full max-w-2xl max-h-[92vh] overflow-y-auto border border-gray-300 shadow-2xl p-4 sm:p-8 relative">
               <button
                 onClick={() => setSelectedIssue(null)}
                 className="absolute right-6 top-6 text-gray-400 hover:text-gray-700"

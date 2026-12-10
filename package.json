@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "server": "node backend/server.js",
+    "migrate:supabase": "node backend/migrate_to_supabase.js",
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview"

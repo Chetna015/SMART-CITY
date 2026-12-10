@@ -87,14 +87,14 @@ export default function UserDashboard() {
     <>
       <Navbar />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10">
         {/* HEADER */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-6 border-b border-gray-200 mb-8 gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-5 sm:pb-6 border-b border-gray-200 mb-6 sm:mb-8 gap-4">
           <div>
             <span className="text-xs font-bold text-green-700 tracking-wider uppercase bg-green-50 px-2.5 py-1 border border-green-200">
               Verified Citizen Portal
             </span>
-            <h1 className="text-3xl font-bold text-gray-900 mt-2">
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 mt-2">
               Citizen Dashboard
             </h1>
             <p className="text-sm text-gray-600 mt-1">
@@ -121,21 +121,21 @@ export default function UserDashboard() {
           </div>
 
           <div className="sa-card p-5">
-            <span className="text-xs text-gray-500 font-medium block">Pending AI Routing</span>
+            <span className="text-xs text-gray-500 font-medium block">Pending Review</span>
             <h3 className="text-3xl font-extrabold text-amber-600 mt-2">{pendingReports}</h3>
-            <span className="text-[11px] text-amber-600 mt-1 block">Awaiting department triage</span>
+            <span className="text-[11px] text-amber-600 mt-1 block">Awaiting department review</span>
           </div>
 
           <div className="sa-card p-5">
             <span className="text-xs text-gray-500 font-medium block">Action In-Progress</span>
             <h3 className="text-3xl font-extrabold text-blue-600 mt-2">{activeReports}</h3>
-            <span className="text-[11px] text-blue-600 mt-1 block">Assigned to field squads</span>
+            <span className="text-[11px] text-blue-600 mt-1 block">Work in progress</span>
           </div>
 
           <div className="sa-card p-5">
             <span className="text-xs text-gray-500 font-medium block">Resolved & Closed</span>
             <h3 className="text-3xl font-extrabold text-green-700 mt-2">{resolvedReports}</h3>
-            <span className="text-[11px] text-green-700 mt-1 block">Successful municipal fixes</span>
+            <span className="text-[11px] text-green-700 mt-1 block">Completed</span>
           </div>
         </div>
 
@@ -153,7 +153,7 @@ export default function UserDashboard() {
               </div>
               <div>
                 <h4 className="font-bold text-gray-900">{userName}</h4>
-                <p className="text-xs text-gray-500">Citizen Reporter #9125</p>
+                <p className="text-xs text-gray-500">Verified Citizen</p>
                 <span className="inline-block bg-green-100 text-green-800 text-[10px] font-bold px-2 py-0.5 mt-1">
                   Active Contributor
                 </span>
@@ -164,10 +164,6 @@ export default function UserDashboard() {
               <p className="flex items-center justify-between">
                 <span className="text-gray-400">Mobile:</span>
                 <span className="font-medium text-gray-900">{userPhone ? `+91 ${userPhone}` : "Not provided"}</span>
-              </p>
-              <p className="flex items-center justify-between">
-                <span className="text-gray-400">Ward Zone:</span>
-                <span className="font-medium text-gray-900">Varanasi Central / Zone A</span>
               </p>
               <p className="flex items-center justify-between">
                 <span className="text-gray-400">Language:</span>
