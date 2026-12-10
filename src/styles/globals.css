@@ -151,5 +151,11 @@ body{
   .square-avatar{ width:40px; height:40px; object-fit:cover }
 }
 
+/* Keep Leaflet internal panes (z-index 400/1000) isolated below fixed navbars (z-40) and modals (z-50) */
+.leaflet-container {
+  z-index: 0 !important;
+  isolation: isolate;
+}
+
 /* Ensure no unexpected outline rounding from browsers */
 *{border-radius:0}

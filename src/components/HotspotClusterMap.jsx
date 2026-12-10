@@ -115,7 +115,7 @@ export default function HotspotClusterMap({
   }, [issues, defaultCenter]);
 
   return (
-    <div className={`${heightClass} w-full border border-gray-200 overflow-hidden relative`}>
+    <div className={`${heightClass} w-full border border-gray-200 overflow-hidden relative z-0 isolate`}>
       <MapContainer
         center={defaultCenter}
         zoom={13}
